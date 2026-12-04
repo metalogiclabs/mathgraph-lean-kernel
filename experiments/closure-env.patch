@@ -1,0 +1,38 @@
+--- a/src/checker/eval.rs
++++ b/src/checker/eval.rs
+@@ -4,7 +4,7 @@
+ use crate::checker::cache::memo;
+ use crate::checker::env::Declar;
+ use crate::checker::tc::TypeChecker;
+-use crate::checker::value::{Closure, E, Elim, ElimView, RigidHead, S, Spine, V, Value};
++use crate::checker::value::{Closure, E, EMPTY_ENV, Elim, ElimView, RigidHead, S, Spine, V, Value};
+ use crate::outcome::{ensure, reject};
+ use crate::term::expr::{Expr, ExprNode, SPINE, SpineArgs};
+ use crate::term::id::{ExprId, LevelId, LevelsId, NameId};
+@@ -43,7 +43,7 @@
+                 return memo!(
+                     self.tc_cache.closed_eval_cache,
+                     e,
+-                    self.eval_no_cache(depth, env, e, node.expr)
++                    self.eval_no_cache(depth, EMPTY_ENV, e, node.expr)
+                 );
+             };
+             return memo!(self.tc_cache.closed_lsub_eval_cache, (e, ls), {
+@@ -171,14 +171,15 @@
+             }
+             Expr::App { .. } => unreachable!(),
+             Expr::Lambda { binder_type, body } => {
+-                let ce = self.key_env(env, e);
++                // eval_node supplies the canonical environment for every closure.
++                let ce = env;
+                 let loose = self.ctx.loose(body);
+                 self.mk_lam_hc(binder_type, Closure::mk_eval(ce, body, loose))
+             }
+             Expr::Pi { binder_type, body } => {
+                 let dom = self.eval(depth, env, binder_type);
+                 {
+-                    let ce = self.key_env(env, e);
++                    let ce = env;
+                     let loose = self.ctx.loose(body);
+                     self.mk_pi_hc(dom, Closure::mk_eval(ce, body, loose))
+                 }

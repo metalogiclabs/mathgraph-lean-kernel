@@ -1,0 +1,48 @@
+name: Screen closure environment reuse
+on:
+  push:
+    branches: [research/closure-environment-20261204]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUSTFLAGS: -C target-cpu=x86-64 -C target-feature=-avx,-avx2,-avx512f,-fma
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Build matched releases and verify the Arena inputs
+        run: |
+          set -euo pipefail
+          trial="$RUNNER_TEMP/closure"
+          mkdir -p "$trial/evidence"
+          git diff --exit-code bc704eebed4e009bc66af1a849f18315c11f1926 HEAD -- src Cargo.toml Cargo.lock
+          gh api repos/leanprover/lean-kernel-arena/actions/artifacts/15714008451/zip > "$trial/suite.zip"
+          echo "4d52536e4da256aa2c9b9b5fffa6d945d5cc019045e3daf2b96cbff2c19be070  $trial/suite.zip" | sha256sum -c -
+          cargo build --release --locked
+          cp target/release/sokonanoda "$trial/baseline"
+          git apply --check experiments/closure-env.patch
+          git apply experiments/closure-env.patch
+          cargo build --release --locked
+          cp target/release/sokonanoda "$trial/candidate"
+          sha256sum "$trial"/{baseline,candidate} > "$trial/evidence/binaries.sha256"
+          rustc -Vv > "$trial/evidence/compiler.txt"
+          command -v valgrind || (sudo apt-get update -qq && sudo apt-get install -y -qq valgrind)
+      - name: Compare all portable verdicts and six matched instruction traces
+        run: python3 experiments/closure-env-screen.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: closure-environment-screen
+          path: ${{ runner.temp }}/closure/evidence
+          retention-days: 60
