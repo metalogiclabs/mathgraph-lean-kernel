@@ -1,0 +1,81 @@
+name: Complete Mathlib evaluation reuse
+on:
+  push:
+    branches: [research/eval-reuse-full-20261204]
+    paths: ['.github/workflows/eval-reuse-full.yml', 'experiments/eval-reuse-full.patch']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 160
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUSTFLAGS: -C target-cpu=x86-64 -C target-feature=-avx,-avx2,-avx512f,-fma
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.1'
+      - name: Recover exact input
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bench" "$RUNNER_TEMP/evidence"
+          cd "$RUNNER_TEMP/bench"
+          for attempt in $(seq 1 30); do
+            id=$(gh api repos/metalogiclabs/mathgraph-lean-kernel/actions/runs/46149750373/artifacts --jq '[.artifacts[] | select(.name=="public-exact-mathlib-input-f749dfd" and .expired==false)] | sort_by(.id) | last | .id // empty')
+            if [ -n "$id" ]; then break; fi
+            sleep 20
+          done
+          test -n "$id"
+          gh api "repos/metalogiclabs/mathgraph-lean-kernel/actions/artifacts/$id/zip" > capsule.zip
+          unzip -p capsule.zip mathlib.ndjson.gz | gzip -dc > mathlib.ndjson
+          echo 'f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec  mathlib.ndjson' | sha256sum -c -
+          test "$(stat -c %s mathlib.ndjson)" = 6326141213
+          echo "$id" > "$RUNNER_TEMP/evidence/input-artifact.txt"
+          rm capsule.zip
+      - name: Build baseline, candidate and observational probe
+        run: |
+          set -euo pipefail
+          base=bc704eebed4e009bc66af1a849f18315c11f1926
+          test "$(git rev-parse HEAD:src)" = "$(git rev-parse "$base:src")"
+          git diff --exit-code "$base" HEAD -- Cargo.lock Cargo.toml
+          out="$RUNNER_TEMP/bench"
+          git rev-parse HEAD > "$RUNNER_TEMP/evidence/commit.txt"
+          rustc -Vv > "$RUNNER_TEMP/evidence/compiler.txt"
+          cargo build --locked --release
+          cp target/release/sokonanoda "$out/baseline"
+          git apply --check experiments/eval-reuse-full.patch
+          git apply experiments/eval-reuse-full.patch
+          cargo build --locked --release
+          cp target/release/sokonanoda "$out/candidate"
+          cargo build --locked --release --features eval-profile
+          cp target/release/sokonanoda "$out/profile"
+          sha256sum "$out"/{baseline,candidate,profile} > "$RUNNER_TEMP/evidence/binaries.sha256"
+          "$out/profile" --stdin --threads 2 --nat-extension --string-extension --axiom-allow-all < "$out/mathlib.ndjson" > "$RUNNER_TEMP/evidence/profile.stdout" 2> "$RUNNER_TEMP/evidence/profile.stderr"
+          grep -Eiq 'checked 739167 declarations' "$RUNNER_TEMP/evidence/profile.stdout"
+          grep 'EVAL_CENSUS' "$RUNNER_TEMP/evidence/profile.stderr" | tail -4
+      - name: Measure matched complete executions
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/counter-src" 062b871a49d71b80544a8e14f772add6c9cae6ab
+          cd "$RUNNER_TEMP/counter-src"
+          python3 experiments/flash-upstream-repair-20261126/build_counter.py
+          bench="$RUNNER_TEMP/bench"
+          counter="$RUNNER_TEMP/flash-dynamorio"
+          trial=0
+          for arm in baseline candidate candidate baseline; do
+            trial=$((trial+1))
+            python3 experiments/flash-worker-study-20261126/run.py --drrun "$counter/DynamoRIO-Linux-11.92.20777/bin64/drrun" --client "$counter/instruction-counter.so" --binary "$bench/$arm" --fixture "$bench/mathlib.ndjson" --whole --rounds 1 --workers 2 --out "$RUNNER_TEMP/evidence/$trial-$arm"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: complete-mathlib-eval-reuse
+          path: ${{ runner.temp }}/evidence
+          retention-days: 60
