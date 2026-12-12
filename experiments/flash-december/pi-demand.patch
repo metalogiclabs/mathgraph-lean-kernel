@@ -1,0 +1,27 @@
+diff --git a/src/checker/infer.rs b/src/checker/infer.rs
+index 60ebec5..1bfa4fe 100644
+--- a/src/checker/infer.rs
++++ b/src/checker/infer.rs
+@@ -216,10 +216,18 @@ impl TypeChecker<'_, '_> {
+             }
+             Pi { binder_type, body } => {
+                 let l1 = self.infer_sort_of_v(flag, depth, env, ctx, binder_type);
+-                let dom = self.arg_value(depth, env, binder_type);
+-                let fresh = self.mk_bvar_hc(depth, dom);
+-                let env2 = self.env_extend(env, fresh);
+-                let ctx2 = self.ctx_extend(ctx, dom);
++                // Check the domain sort above even when the body ignores the binder.
++                // Keep the original depth and preserve outer de Bruijn indices.
++                let (env2, ctx2) = if self.ctx.loose(body) == 0 {
++                    (env, ctx)
++                } else if self.ctx.ignores_binder(body) {
++                    let unused = self.placeholder();
++                    (self.env_extend(env, unused), self.ctx_extend(ctx, unused))
++                } else {
++                    let dom = self.arg_value(depth, env, binder_type);
++                    let fresh = self.mk_bvar_hc(depth, dom);
++                    (self.env_extend(env, fresh), self.ctx_extend(ctx, dom))
++                };
+                 let l2 = self.infer_sort_of_v(flag, depth + 1, env2, ctx2, body);
+                 let im = self.ctx.imax(l1, l2);
+                 let im = self.ctx.simplify(im);
