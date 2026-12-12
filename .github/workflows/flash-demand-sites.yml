@@ -1,0 +1,56 @@
+name: Flash evaluation origins and nested work
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: ['.github/workflows/flash-demand-sites.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [reference, binding]
+    env:
+      ARM: ${{ matrix.arm }}
+      RUSTFLAGS: -C target-cpu=native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: _build/tests/mathlib.ndjson
+          key: flash-mathlib-0702640f
+          fail-on-cache-miss: true
+      - name: Bind input and checker
+        run: |
+          set -euo pipefail
+          echo 'f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec  _build/tests/mathlib.ndjson' | sha256sum -c -
+          rustc -Vv
+          git fetch --depth=1 origin 1d11b60e6b8027adc267664f7a4b4319caa387df
+          git restore --source=FETCH_HEAD -- src
+          test "$(git rev-parse FETCH_HEAD:src)" = f3b566fb05a44f8f2661cc0f2368d408b5855c57
+          git diff --exit-code FETCH_HEAD -- src Cargo.lock Cargo.toml
+          git apply experiments/flash-december/sites.patch
+          if [ "$ARM" = binding ]; then git apply experiments/flash-december/binding.patch; fi
+          nl -ba src/checker/eval.rs | grep -E 'self.eval\(|binding_value\('
+          nl -ba src/checker/infer.rs | grep -E 'self.eval\(|binding_value\('
+          cargo build --release --locked
+          sha256sum target/release/sokonanoda
+          cargo test --release --locked
+      - name: Census on prefix then complete export
+        run: |
+          set -euo pipefail
+          head -c 134232002 _build/tests/mathlib.ndjson > prefix
+          echo 'c3d1e08032bbfe2dbfc4c8a84fd711ba83296a47d7468d9ce15988efa4acfa3a  prefix' | sha256sum -c -
+          for f in prefix _build/tests/mathlib.ndjson; do
+            count=25131
+            if [ "$f" != prefix ]; then count=739167; fi
+            target/release/sokonanoda --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < "$f" 2>&1 | tee result
+            grep -Fq "checked $count declarations" result
+            grep -q '^DEMAND ' result
+          done

@@ -1,0 +1,229 @@
+diff --git a/src/checker/eval.rs b/src/checker/eval.rs
+index 63466e5..0598d04 100644
+--- a/src/checker/eval.rs
++++ b/src/checker/eval.rs
+@@ -26,6 +26,7 @@ enum ConstKind {
+ 
+ impl TypeChecker<'_, '_> {
+     #[inline(always)]
++    #[track_caller]
+     pub(crate) fn eval(&mut self, depth: u32, env: E, e: ExprId) -> V {
+         let node = *self.ctx.node(e);
+         if let Expr::Var { dbj_idx } = node.expr {
+@@ -38,6 +39,7 @@ impl TypeChecker<'_, '_> {
+     }
+ 
+     #[inline(always)]
++    #[track_caller]
+     fn eval_node(&mut self, depth: u32, env: E, e: ExprId, node: ExprNode) -> V {
+         if node.loose == 0 {
+             let Some(ls) = self.vals().env_lsub(env) else {
+@@ -62,7 +64,20 @@ impl TypeChecker<'_, '_> {
+         )
+     }
+ 
++    #[track_caller]
+     fn eval_no_cache(&mut self, depth: u32, env: E, e: ExprId, first: Expr) -> V {
++        let before = self.vals().demand.start();
++        let v = self.compute_traced(depth, env, e, first);
++        let kind = match first {
++            Expr::App {..} => 0, Expr::Lambda {..} => 1, Expr::Pi {..} => 2,
++            Expr::Let {..} => 3, Expr::Const {..} => 4, Expr::Proj {..} => 5,
++            _ => 6,
++        };
++        self.vals_mut().demand.finish(before, v.raw(), kind, std::panic::Location::caller());
++        v
++    }
++
++    fn compute_traced(&mut self, depth: u32, env: E, e: ExprId, first: Expr) -> V {
+         if let Expr::App { fun, arg } = first {
+             if let Expr::App { fun: f2, arg: a2 } = self.ctx.ex(arg) {
+                 let first_fun = fun;
+diff --git a/src/checker/value.rs b/src/checker/value.rs
+index b07f9c5..b116f10 100644
+--- a/src/checker/value.rs
++++ b/src/checker/value.rs
+@@ -375,6 +375,7 @@ pub enum Spine {
+ }
+ 
+ pub(crate) struct Vals {
++    pub(crate) demand: crate::demand::Trace,
+     nodes: Vec<VNode>,
+     table: PtrMap<(u64, u64, u64), V>,
+     apps: PtrMap<u64, u32>,
+@@ -411,6 +412,7 @@ impl Closure {
+ impl Vals {
+     pub(crate) fn new() -> Self {
+         let mut vals = Vals {
++            demand: Default::default(),
+             nodes: Vec::new(),
+             table: Reset::with_cap(SESSION),
+             apps: Reset::with_cap(SESSION),
+@@ -428,6 +430,7 @@ impl Vals {
+     }
+ 
+     pub(crate) fn clear(&mut self) {
++        self.demand.flush();
+         self.nodes.clear();
+         self.table.reset_shrink();
+         self.apps.reset_shrink();
+@@ -440,6 +443,7 @@ impl Vals {
+         self.ctxs.clear();
+         self.lsubs.clear();
+         self.nodes.push(BLANK);
++        self.demand.push();
+         self.envs.push(NIL_ENV_NODE);
+         self.ctxs.push(CtxNode {
+             ty: DUMMY,
+@@ -488,11 +492,13 @@ impl Vals {
+ 
+     #[inline(always)]
+     fn node(&self, v: V) -> &VNode {
++        self.demand.read(v.index(), false);
+         at(&self.nodes, v.index())
+     }
+ 
+     #[inline(always)]
+     pub(crate) fn val(&self, v: V) -> Value {
++        self.demand.read(v.index(), true);
+         let n = self.node(v);
+         let head = |vals: &Self| {
+             let h = spine_head(v, n);
+@@ -578,6 +584,7 @@ impl Vals {
+ 
+     #[inline(always)]
+     pub(crate) fn spine(&self, s: S) -> Spine {
++        self.demand.read(s.index(), true);
+         let n = self.node(s);
+         if n.flags & IS_APP != 0 {
+             Spine::Snoc {
+@@ -596,6 +603,7 @@ impl Vals {
+ 
+     #[inline(always)]
+     pub(crate) fn kind(&self, v: V) -> VT {
++        self.demand.read(v.index(), true);
+         self.node(v).kind
+     }
+ 
+@@ -996,6 +1004,7 @@ impl Vals {
+     fn push_node(&mut self, node: VNode) -> V {
+         let id = VId(next_id(self.nodes.len()));
+         self.nodes.push(node);
++        self.demand.push();
+         id
+     }
+ 
+diff --git a/src/demand.rs b/src/demand.rs
+new file mode 100644
+index 0000000..b6b1ceb
+--- /dev/null
++++ b/src/demand.rs
+@@ -0,0 +1,84 @@
++// Observation only. Session-local value IDs, one event per cache-miss return.
++// No instrumentation fields in VNode or in the session budget.
++use std::{cell::Cell, sync::Mutex};
++type Site = &'static std::panic::Location<'static>;
++type Sites = std::collections::BTreeMap<Site, [u64; 6]>;
++static SITES: Mutex<Sites> = Mutex::new(Sites::new());
++type Matrix = [[u64; 6]; 7];
++static TOTAL: Mutex<(Matrix, [u64; 3])> = Mutex::new(([[0; 6]; 7], [0; 3]));
++
++#[derive(Default)]
++struct Access {
++    read: Cell<usize>,
++    view: Cell<usize>,
++    returned: bool,
++}
++#[derive(Default)]
++pub(crate) struct Trace {
++    accesses: Vec<Access>,
++    events: Vec<(u32, u8, bool, usize, Site)>,
++}
++impl Trace {
++    pub(crate) fn push(&mut self) { self.accesses.push(Access::default()); }
++    pub(crate) fn start(&self) -> (usize,usize) { (self.accesses.len(),self.events.len()) }
++    pub(crate) fn read(&self, id: usize, view: bool) {
++        let a = &self.accesses[id];
++        a.read.set(self.events.len());
++        if view { a.view.set(self.events.len()); }
++    }
++    pub(crate) fn finish(&mut self, before: (usize,usize), v: u32, kind: u8, site: Site) {
++        let id = v as usize;
++        let fresh = id >= before.0 && !self.accesses[id].returned;
++        self.accesses[id].returned = true;
++        self.events.push((v, kind, fresh, before.1, site));
++    }
++    pub(crate) fn flush(&mut self) {
++        if self.accesses.is_empty() { return; }
++        let mut local = [[0u64; 6]; 7];
++        let mut sites = SITES.lock().unwrap();
++        let mut skip_until = self.events.len();
++        let mut fresh_until = skip_until;
++        for (i, &(v, kind, fresh, start, site)) in self.events.iter().enumerate().rev() {
++            let a = &self.accesses[v as usize];
++            // A read following return i observes at least i+1 events.
++            let bucket = if a.view.get() > i { 0 } else if a.read.get() > i { 1 } else { 2 };
++            let counts = sites.entry(site).or_default();
++            counts[0] += 1;
++            counts[1] += u64::from(fresh);
++            if bucket == 2 {
++                counts[2] += 1;
++                counts[3] += u64::from(fresh);
++                // Postorder intervals are nested or disjoint. Charge only
++                // the outermost unread root, once per included miss.
++                if i < skip_until {
++                    counts[4] += (i + 1 - start) as u64;
++                    skip_until = start;
++                }
++                if fresh && i < fresh_until {
++                    counts[5] += (i + 1 - start) as u64;
++                    fresh_until = start;
++                }
++            }
++            local[kind as usize][bucket + if fresh { 0 } else { 3 }] += 1;
++        }
++        let mut all = TOTAL.lock().unwrap();
++        for (row, src) in all.0.iter_mut().zip(local) {
++            for (n,x) in row.iter_mut().zip(src) { *n += x; }
++        }
++        all.1[0] += self.events.len() as u64;
++        all.1[1] += self.accesses.len().saturating_sub(1) as u64;
++        all.1[2] += 1;
++        self.events.clear();
++        self.accesses.clear();
++    }
++}
++impl Drop for Trace { fn drop(&mut self) { self.flush(); } }
++pub fn report() {
++    let data = TOTAL.lock().unwrap();
++    assert_eq!(data.0.iter().flatten().sum::<u64>(),data.1[0]);
++    let sites = SITES.lock().unwrap();
++    assert_eq!(sites.values().map(|v| v[0]).sum::<u64>(), data.1[0]);
++    assert!(sites.values().map(|v| v[4]).sum::<u64>() <= data.1[0]);
++    for (site, counts) in sites.iter() { eprintln!("SITE {} {:?}", site, counts); }
++    eprintln!("DEMAND {}", serde_json::json!({"rows":data.0,"totals":data.1}));
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index ab44865..82842a3 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,6 +1,7 @@
+ // SPDX-FileCopyrightText: 2026 Jeremy Chen
+ // SPDX-License-Identifier: Apache-2.0
+ 
++pub mod demand;
+ pub(crate) mod checker;
+ pub(crate) mod config;
+ pub(crate) mod frontend;
+diff --git a/src/main.rs b/src/main.rs
+index 2c63ece..877e755 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -212,6 +212,7 @@ fn main() {
+         }
+     }));
+     let code = panic::catch_unwind(|| run(cfg, quiet)).unwrap_or(EXIT_INTERNAL);
++    sokonanoda::demand::report();
+     std::process::exit(code);
+ }
+ 
