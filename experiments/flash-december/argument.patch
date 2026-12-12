@@ -1,0 +1,85 @@
+diff --git a/src/checker/eval.rs b/src/checker/eval.rs
+index 63466e5..3e0a067 100644
+--- a/src/checker/eval.rs
++++ b/src/checker/eval.rs
+@@ -64,7 +64,11 @@ impl TypeChecker<'_, '_> {
+ 
+     fn eval_no_cache(&mut self, depth: u32, env: E, e: ExprId, first: Expr) -> V {
+         if let Expr::App { fun, arg } = first {
+-            if let Expr::App { fun: f2, arg: a2 } = self.ctx.ex(arg) {
++            // Re-enter the ordinary evaluation cache for short argument
++            // chains. Keep the iterative path for deeply nested applications.
++            if let Expr::App { fun: f2, arg: a2 } = self.ctx.ex(arg)
++                && self.ctx.node(arg).right_depth > 4
++            {
+                 let first_fun = fun;
+                 let mut all_same = fun == f2;
+                 let mut count = 2u32;
+diff --git a/src/term/expr.rs b/src/term/expr.rs
+index 6173f3a..a3e71e5 100644
+--- a/src/term/expr.rs
++++ b/src/term/expr.rs
+@@ -144,6 +144,7 @@ pub struct ExprNode {
+     pub(crate) mask: u64,
+     // Scheduling hints only. Identity remains the underlying expression.
+     pub(crate) spine_len: u8,
++    pub(crate) right_depth: u8,
+     pub(crate) fun_uses: u8,
+ }
+ 
+@@ -199,6 +200,7 @@ impl ExprNode {
+             loose: 0,
+             mask: 0,
+             spine_len: 0,
++            right_depth: 0,
+             fun_uses: 0,
+         }
+     }
+@@ -210,6 +212,7 @@ impl ExprNode {
+             loose: dbj_idx + 1,
+             mask: var_mask(dbj_idx),
+             spine_len: 0,
++            right_depth: 0,
+             fun_uses: 0,
+         }
+     }
+@@ -221,6 +224,7 @@ impl ExprNode {
+             loose: f.loose.max(a.loose),
+             mask: f.mask | a.mask,
+             spine_len: f.spine_len.saturating_add(1),
++            right_depth: a.right_depth.saturating_add(1),
+             fun_uses: 0,
+         }
+     }
+@@ -232,6 +236,7 @@ impl ExprNode {
+             loose: t.loose.max(b.loose.saturating_sub(1)),
+             mask: t.mask | b.body_mask(),
+             spine_len: 0,
++            right_depth: 0,
+             fun_uses: 0,
+         }
+     }
+@@ -243,6 +248,7 @@ impl ExprNode {
+             loose: t.loose.max(b.loose.saturating_sub(1)),
+             mask: t.mask | b.body_mask(),
+             spine_len: 0,
++            right_depth: 0,
+             fun_uses: 0,
+         }
+     }
+@@ -267,6 +273,7 @@ impl ExprNode {
+             loose: t.loose.max(v.loose.max(b.loose.saturating_sub(1))),
+             mask: t.mask | v.mask | b.body_mask(),
+             spine_len: 0,
++            right_depth: 0,
+             fun_uses: 0,
+         }
+     }
+@@ -282,6 +289,7 @@ impl ExprNode {
+             loose: s.loose,
+             mask: s.mask,
+             spine_len: 0,
++            right_depth: 0,
+             fun_uses: 0,
+         }
+     }
