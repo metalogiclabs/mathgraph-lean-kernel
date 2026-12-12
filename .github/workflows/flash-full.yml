@@ -1,0 +1,75 @@
+name: Flash complete Mathlib comparison
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: ['.github/workflows/flash-full.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [release, candidate]
+        mode: [native, instructions]
+    env:
+      ARM: ${{ matrix.arm }}
+      RUSTFLAGS: -C target-cpu=native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: _build/tests/mathlib.ndjson
+          key: flash-mathlib-0702640f
+          fail-on-cache-miss: true
+      - name: Bind input and checker
+        run: |
+          set -euo pipefail
+          echo 'f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec  _build/tests/mathlib.ndjson' | sha256sum -c -
+          if [ "$ARM" = release ]; then
+            git fetch --depth=1 origin bc704eebed4e009bc66af1a849f18315c11f1926
+            git checkout --detach FETCH_HEAD
+            echo 'WORKERS=2' >> "$GITHUB_ENV"
+          else
+            echo 'WORKERS=1' >> "$GITHUB_ENV"
+          fi
+          git rev-parse HEAD:src
+          rustc -Vv
+          cargo build --locked --release
+          sha256sum target/release/sokonanoda
+      - name: Native acceptance and resource sample
+        if: matrix.mode == 'native'
+        run: |
+          set -euo pipefail
+          if command -v perf && perf stat -e instructions true; then
+            perf stat -e instructions,cycles -- target/release/sokonanoda --stdin --nat-extension --string-extension --axiom-allow-all --threads "$WORKERS" < _build/tests/mathlib.ndjson
+          fi
+          /usr/bin/time -v target/release/sokonanoda --stdin --nat-extension --string-extension --axiom-allow-all --threads "$WORKERS" < _build/tests/mathlib.ndjson | tee native.log
+          grep -F 'checked 739167 declarations' native.log
+      - name: Build pinned software instruction counter
+        if: matrix.mode == 'instructions'
+        run: |
+          git fetch --depth=1 origin 26f6a99f029b2ebb2225e421b5600780f2dd4d5b
+          git restore --source=FETCH_HEAD -- experiments/flash-session-budget-20261126/{build_counter.py,instruction_counter.c}
+          python3 experiments/flash-session-budget-20261126/build_counter.py
+          cat "$RUNNER_TEMP/flash-dynamorio/identity.json"
+      - name: Calibrate and measure complete application instructions
+        if: matrix.mode == 'instructions'
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/flash-dynamorio"
+          measure() { "$D/DynamoRIO-Linux-11.92.20777/bin64/drrun" -c "$D/instruction-counter.so" -- "$@"; }
+          for n in 1 17 1000000; do
+            printf '.global _start\n_start: mov $%s, %%ecx\n1: dec %%ecx\njnz 1b\nmov $60, %%eax\nxor %%edi, %%edi\nsyscall\n' "$n" > loop.s
+            gcc -nostdlib -static loop.s -o loop
+            measure ./loop 2>&1 | tee loop.log
+            grep -Fx "MATHGRAPH_DYNAMIC_INSTRUCTIONS $((2*n+4))" loop.log
+          done
+          measure target/release/sokonanoda --stdin --nat-extension --string-extension --axiom-allow-all --threads "$WORKERS" < _build/tests/mathlib.ndjson 2>&1 | tee measured.log
+          grep -F 'checked 739167 declarations' measured.log
+          grep -E '^MATHGRAPH_DYNAMIC_INSTRUCTIONS [1-9][0-9]+$' measured.log
