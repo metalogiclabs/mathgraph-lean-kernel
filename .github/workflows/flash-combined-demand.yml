@@ -68,40 +68,12 @@ jobs:
             echo "ARM $arm"
             "$D/DynamoRIO-Linux-11.92.20777/bin64/drrun" -c "$D/instruction-counter.so" -- "./$arm" --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < prefix 2>&1 | tee sample
             grep -Fq 'checked 25131 declarations' sample
-            grep -Eq '^MATHGRAPH_DYNAMIC_INSTRUCTIONS [1-9][0-9]+
-          done
-      - name: Candidate tests and metadata controls
-        run: |
-          python3 experiments/flash-december/control.py ./reference ./binding
-          cargo test --release --locked
-          python3 experiments/flash-upstream-repair-20261126/metadata_controls.py --binary "$PWD/binding" --out "$RUNNER_TEMP/controls"
-      - name: Check exact portable suite with one worker
-        run: |
-          set -euo pipefail
-          mkdir inputs
-          cd inputs
-          curl -fsSL https://arena.lean-lang.org/lean-arena-tests.tar.gz | tar xz
-          find good bad -type f -name '*.ndjson' | LC_ALL=C sort | xargs sha256sum > manifest
-          echo '5a6c139b6b44774a6a4ae7f23840a6aa70c82f840fc79bfecfef5bb260b2704e  manifest' | sha256sum -c -
-          python3 - <<'PY'
-          from pathlib import Path
-          import subprocess
-          files=sorted(Path('.').rglob('*.ndjson'))
-          assert len(files)==238
-          failed=[]
-          for f in files:
-              with f.open('rb') as src:
-                  p=subprocess.run(['../target/release/sokonanoda','--stdin','--nat-extension','--string-extension','--axiom-allow-all','--threads','1'],stdin=src,capture_output=True,timeout=240)
-              print(f,p.returncode,flush=True)
-              if p.returncode != int(f.parts[0]=='bad'):
-                  failed.append((str(f),p.returncode,p.stderr[:200]))
-          assert not failed,failed
-          PY
- sample
+            grep -Eq '^MATHGRAPH_DYNAMIC_INSTRUCTIONS [1-9][0-9]+$' sample
             awk '/^MATHGRAPH_DYNAMIC_INSTRUCTIONS /{print $2}' sample >> counts
           done
       - name: Candidate tests and metadata controls
         run: |
+          python3 experiments/flash-december/control.py ./reference ./binding
           cargo test --release --locked
           python3 experiments/flash-upstream-repair-20261126/metadata_controls.py --binary "$PWD/binding" --out "$RUNNER_TEMP/controls"
       - name: Check exact portable suite with one worker
