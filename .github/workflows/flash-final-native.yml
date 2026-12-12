@@ -1,0 +1,65 @@
+name: Flash source-pinned native candidate checks
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: ['.github/workflows/flash-final-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      RUSTFLAGS: -C target-cpu=native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: _build/tests/mathlib.ndjson
+          key: flash-mathlib-0702640f
+          fail-on-cache-miss: true
+      - name: Bind input and checker
+        run: |
+          set -euo pipefail
+          echo 'f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec  _build/tests/mathlib.ndjson' | sha256sum -c -
+          rustc -Vv
+          git fetch --depth=1 origin 1d11b60e6b8027adc267664f7a4b4319caa387df
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD:src)" = f3b566fb05a44f8f2661cc0f2368d408b5855c57
+          cargo build --release --locked
+          sha256sum target/release/sokonanoda
+          cargo test --release --locked
+          python3 experiments/flash-upstream-repair-20261126/metadata_controls.py --binary "$PWD/target/release/sokonanoda" --out "$RUNNER_TEMP/controls"
+      - name: Check exact portable suite with one worker
+        run: |
+          set -euo pipefail
+          mkdir inputs
+          cd inputs
+          curl -fsSL https://arena.lean-lang.org/lean-arena-tests.tar.gz | tar xz
+          find good bad -type f -name '*.ndjson' | LC_ALL=C sort | xargs sha256sum > manifest
+          echo '5a6c139b6b44774a6a4ae7f23840a6aa70c82f840fc79bfecfef5bb260b2704e  manifest' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          files=sorted(Path('.').rglob('*.ndjson'))
+          assert len(files)==238
+          failed=[]
+          for f in files:
+              with f.open('rb') as src:
+                  p=subprocess.run(['../target/release/sokonanoda','--stdin','--nat-extension','--string-extension','--axiom-allow-all','--threads','1'],stdin=src,capture_output=True,timeout=240)
+              print(f,p.returncode,flush=True)
+              if p.returncode != int(f.parts[0]=='bad'):
+                  failed.append((str(f),p.returncode,p.stderr[:200]))
+          assert not failed,failed
+          PY
+      - name: Check complete Mathlib with both worker counts
+        run: |
+          set -euo pipefail
+          for workers in 1 2; do
+            echo "ARM shared-$workers"
+            /usr/bin/time -f 'native %e %U %S %M' target/release/sokonanoda --stdin --nat-extension --string-extension --axiom-allow-all --threads "$workers" < _build/tests/mathlib.ndjson | tee native.log
+            grep -Fq 'checked 739167 declarations' native.log
+          done
