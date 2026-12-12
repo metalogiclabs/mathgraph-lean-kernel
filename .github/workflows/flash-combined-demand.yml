@@ -1,0 +1,142 @@
+name: Flash combined demand trial
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: ['.github/workflows/flash-combined-demand.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [pi-bind, all-three]
+    env:
+      VERSION: ${{ matrix.version }}
+      RUSTFLAGS: -C target-cpu=x86-64 -C target-feature=-avx,-avx2,-avx512f,-fma
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: _build/tests/mathlib.ndjson
+          key: flash-mathlib-0702640f
+          fail-on-cache-miss: true
+      - name: Bind input and checker
+        run: |
+          set -euo pipefail
+          echo 'f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec  _build/tests/mathlib.ndjson' | sha256sum -c -
+          head -c 134232002 _build/tests/mathlib.ndjson > prefix
+          echo 'c3d1e08032bbfe2dbfc4c8a84fd711ba83296a47d7468d9ce15988efa4acfa3a  prefix' | sha256sum -c -
+          git rev-parse HEAD:src
+          rustc -Vv
+      - name: Build pinned software instruction counter
+        run: |
+          git fetch --depth=1 origin 26f6a99f029b2ebb2225e421b5600780f2dd4d5b
+          git restore --source=FETCH_HEAD -- experiments/flash-session-budget-20261126/{build_counter.py,instruction_counter.c}
+          python3 experiments/flash-session-budget-20261126/build_counter.py
+          cat "$RUNNER_TEMP/flash-dynamorio/identity.json"
+      - name: Calibrate software counter
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/flash-dynamorio"
+          measure() { "$D/DynamoRIO-Linux-11.92.20777/bin64/drrun" -c "$D/instruction-counter.so" -- "$@"; }
+          for n in 1 17 1000000; do
+            printf '.global _start\n_start: mov $%s, %%ecx\n1: dec %%ecx\njnz 1b\nmov $60, %%eax\nxor %%edi, %%edi\nsyscall\n' "$n" > loop.s
+            gcc -nostdlib -static loop.s -o loop
+            measure ./loop 2>&1 | tee loop.log
+            grep -Fx "MATHGRAPH_DYNAMIC_INSTRUCTIONS $((2*n+4))" loop.log
+          done
+      - name: Compare independent uninstrumented binaries
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/flash-dynamorio"
+          git fetch --depth=1 origin 1d11b60e6b8027adc267664f7a4b4319caa387df
+          git restore --source=FETCH_HEAD -- src
+          git diff --exit-code FETCH_HEAD -- src Cargo.toml Cargo.lock
+          for arm in reference binding; do
+            if [ "$arm" = binding ]; then git apply "experiments/flash-december/$VERSION.patch"; fi
+            cargo build --release --locked
+            cp target/release/sokonanoda "$arm"
+            sha256sum "$arm"
+          done
+          for arm in reference binding binding reference; do
+            echo "ARM $arm"
+            "$D/DynamoRIO-Linux-11.92.20777/bin64/drrun" -c "$D/instruction-counter.so" -- "./$arm" --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < prefix 2>&1 | tee sample
+            grep -Fq 'checked 25131 declarations' sample
+            grep -Eq '^MATHGRAPH_DYNAMIC_INSTRUCTIONS [1-9][0-9]+
+          done
+      - name: Candidate tests and metadata controls
+        run: |
+          python3 experiments/flash-december/control.py ./reference ./binding
+          cargo test --release --locked
+          python3 experiments/flash-upstream-repair-20261126/metadata_controls.py --binary "$PWD/binding" --out "$RUNNER_TEMP/controls"
+      - name: Check exact portable suite with one worker
+        run: |
+          set -euo pipefail
+          mkdir inputs
+          cd inputs
+          curl -fsSL https://arena.lean-lang.org/lean-arena-tests.tar.gz | tar xz
+          find good bad -type f -name '*.ndjson' | LC_ALL=C sort | xargs sha256sum > manifest
+          echo '5a6c139b6b44774a6a4ae7f23840a6aa70c82f840fc79bfecfef5bb260b2704e  manifest' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          files=sorted(Path('.').rglob('*.ndjson'))
+          assert len(files)==238
+          failed=[]
+          for f in files:
+              with f.open('rb') as src:
+                  p=subprocess.run(['../target/release/sokonanoda','--stdin','--nat-extension','--string-extension','--axiom-allow-all','--threads','1'],stdin=src,capture_output=True,timeout=240)
+              print(f,p.returncode,flush=True)
+              if p.returncode != int(f.parts[0]=='bad'):
+                  failed.append((str(f),p.returncode,p.stderr[:200]))
+          assert not failed,failed
+          PY
+ sample
+            awk '/^MATHGRAPH_DYNAMIC_INSTRUCTIONS /{print $2}' sample >> counts
+          done
+      - name: Candidate tests and metadata controls
+        run: |
+          cargo test --release --locked
+          python3 experiments/flash-upstream-repair-20261126/metadata_controls.py --binary "$PWD/binding" --out "$RUNNER_TEMP/controls"
+      - name: Check exact portable suite with one worker
+        run: |
+          set -euo pipefail
+          mkdir inputs
+          cd inputs
+          curl -fsSL https://arena.lean-lang.org/lean-arena-tests.tar.gz | tar xz
+          find good bad -type f -name '*.ndjson' | LC_ALL=C sort | xargs sha256sum > manifest
+          echo '5a6c139b6b44774a6a4ae7f23840a6aa70c82f840fc79bfecfef5bb260b2704e  manifest' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          files=sorted(Path('.').rglob('*.ndjson'))
+          assert len(files)==238
+          failed=[]
+          for f in files:
+              with f.open('rb') as src:
+                  p=subprocess.run(['../target/release/sokonanoda','--stdin','--nat-extension','--string-extension','--axiom-allow-all','--threads','1'],stdin=src,capture_output=True,timeout=240)
+              print(f,p.returncode,flush=True)
+              if p.returncode != int(f.parts[0]=='bad'):
+                  failed.append((str(f),p.returncode,p.stderr[:200]))
+          assert not failed,failed
+          PY
+      - name: Check full transfer if each prefix pair saves at least one percent
+        run: |
+          set -euo pipefail
+          if ! python3 -c 'a,b,c,d=map(int,open("counts")); exit(int(100*b>99*a or 100*c>99*d))'; then
+            echo "Below prefix threshold"
+            exit 0
+          fi
+          D="$RUNNER_TEMP/flash-dynamorio"
+          for arm in reference binding; do
+            echo "FULL $arm"
+            "$D/DynamoRIO-Linux-11.92.20777/bin64/drrun" -c "$D/instruction-counter.so" -- "./$arm" --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < _build/tests/mathlib.ndjson 2>&1 | tee measured
+            grep -Fq 'checked 739167 declarations' measured
+            grep -Eq '^MATHGRAPH_DYNAMIC_INSTRUCTIONS [1-9][0-9]+$' measured
+          done

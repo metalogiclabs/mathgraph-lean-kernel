@@ -1,0 +1,153 @@
+diff --git a/src/checker/eval.rs b/src/checker/eval.rs
+index 63466e5..b3b9931 100644
+--- a/src/checker/eval.rs
++++ b/src/checker/eval.rs
+@@ -178,7 +178,7 @@ impl TypeChecker<'_, '_> {
+                 let mut env = env;
+                 let mut cursor = e;
+                 while let Expr::Let { val, body, .. } = self.ctx.ex(cursor) {
+-                    let vv = self.eval(depth, env, val);
++                    let vv = self.binding_value(depth, env, val, body);
+                     env = self.env_extend(env, vv);
+                     cursor = body;
+                 }
+@@ -197,6 +197,17 @@ impl TypeChecker<'_, '_> {
+         }
+     }
+ 
++    // Preserve de Bruijn positions when an argument has no occurrence
++    // in the body. The type checker still checks the original argument.
++    #[inline]
++    pub(crate) fn binding_value(&mut self, depth: u32, env: E, arg: ExprId, body: ExprId) -> V {
++        if self.ctx.ignores_binder(body) {
++            self.placeholder()
++        } else {
++            self.eval(depth, env, arg)
++        }
++    }
++
+     pub(crate) fn placeholder(&mut self) -> V {
+         if let Some(v) = self.tc_cache.placeholder {
+             return v;
+@@ -230,7 +241,7 @@ impl TypeChecker<'_, '_> {
+                 let mut body = clo.body;
+                 loop {
+                     i -= 1;
+-                    let a = self.eval(depth, env, rev_args[i]);
++                    let a = self.binding_value(depth, env, rev_args[i], body);
+                     benv = self.env_extend(benv, a);
+                     match self.ctx.ex(body) {
+                         Expr::Lambda { body: inner, .. } if i > 0 => body = inner,
+diff --git a/src/checker/infer.rs b/src/checker/infer.rs
+index 60ebec5..95b6df6 100644
+--- a/src/checker/infer.rs
++++ b/src/checker/infer.rs
+@@ -187,7 +187,7 @@ impl TypeChecker<'_, '_> {
+         let flag = if known { InferOnly } else { flag };
+ 
+         let r = match node.expr {
+-            App { .. } => self.infer_app_v(flag, depth, env, ctx, e),
++            App { .. } => self.infer_app_v(flag, depth, env, ctx, e, true).unwrap(),
+             Lambda { binder_type, body } => {
+                 let dom = self.arg_value(depth, env, binder_type);
+                 let mut body_ty = None;
+@@ -196,7 +196,21 @@ impl TypeChecker<'_, '_> {
+                     let fresh = self.mk_bvar_hc(depth, dom);
+                     let env2 = self.env_extend(env, fresh);
+                     let ctx2 = self.ctx_extend(ctx, dom);
+-                    body_ty = Some(self.infer_value(flag, depth + 1, env2, ctx2, body));
++                    // The inference closure can reconstruct its result later.
++                    // Keep the deep-binder reuse path. For shallow applications
++                    // check every argument, without caching a partial judgment.
++                    if depth < 64 && matches!(self.ctx.ex(body), App { .. }) {
++                        let projected = self.prune_env(env2, self.ctx.mask(body));
++                        if let Some(cached) = self.tc_cache.type_cache.get(&(projected, body))
++                            && cached.checked_under == scope
++                        {
++                            body_ty = Some(cached.result);
++                        } else {
++                            self.infer_app_v(Check, depth + 1, projected, ctx2, body, false);
++                        }
++                    } else {
++                        body_ty = Some(self.infer_value(flag, depth + 1, env2, ctx2, body));
++                    }
+                 }
+                 let binder_loose = self.ctx.loose(binder_type);
+                 let reuse = body_ty.is_some_and(|bt| {
+@@ -216,10 +230,18 @@ impl TypeChecker<'_, '_> {
+             }
+             Pi { binder_type, body } => {
+                 let l1 = self.infer_sort_of_v(flag, depth, env, ctx, binder_type);
+-                let dom = self.arg_value(depth, env, binder_type);
+-                let fresh = self.mk_bvar_hc(depth, dom);
+-                let env2 = self.env_extend(env, fresh);
+-                let ctx2 = self.ctx_extend(ctx, dom);
++                // Check the domain sort above even when the body ignores the binder.
++                // Keep the original depth and preserve outer de Bruijn indices.
++                let (env2, ctx2) = if self.ctx.loose(body) == 0 {
++                    (env, ctx)
++                } else if self.ctx.ignores_binder(body) {
++                    let unused = self.placeholder();
++                    (self.env_extend(env, unused), self.ctx_extend(ctx, unused))
++                } else {
++                    let dom = self.arg_value(depth, env, binder_type);
++                    let fresh = self.mk_bvar_hc(depth, dom);
++                    (self.env_extend(env, fresh), self.ctx_extend(ctx, dom))
++                };
+                 let l2 = self.infer_sort_of_v(flag, depth + 1, env2, ctx2, body);
+                 let im = self.ctx.imax(l1, l2);
+                 let im = self.ctx.simplify(im);
+@@ -237,7 +259,7 @@ impl TypeChecker<'_, '_> {
+                     let val_ty = self.infer_value(flag, depth, env, ctx, val);
+                     ensure!(self.conv_types_at(depth, dom, val_ty), "let def_eq failed");
+                 }
+-                let slot = self.arg_value(depth, env, val);
++                let slot = self.binding_value(depth, env, val, body);
+                 let env2 = self.env_extend(env, slot);
+                 let ctx2 = self.ctx_extend(ctx, dom);
+                 self.infer_value(flag, depth, env2, ctx2, body)
+@@ -268,7 +290,9 @@ impl TypeChecker<'_, '_> {
+         r
+     }
+ 
+-    fn infer_app_v(&mut self, flag: InferFlag, depth: u32, env: E, ctx: C, e: ExprId) -> V {
++    fn infer_app_v(
++        &mut self, flag: InferFlag, depth: u32, env: E, ctx: C, e: ExprId, need_result: bool,
++    ) -> Option<V> {
+         let mut buf = [MaybeUninit::uninit(); SPINE];
+         let spilled;
+         let (head, rev_args) = if let Some(peeled) = self.ctx.peel_apps::<true>(e, &mut buf) {
+@@ -279,7 +303,7 @@ impl TypeChecker<'_, '_> {
+         };
+         let mut fty = self.infer_value(flag, depth, env, ctx, head);
+         let mut telescope: Option<(E, ExprId)> = None;
+-        for &arg in rev_args.iter().rev() {
++        for (i, &arg) in rev_args.iter().enumerate().rev() {
+             if let Some((tenv, t)) = telescope
+                 && let Pi { binder_type, body } = self.ctx.ex(t)
+             {
+@@ -291,6 +315,7 @@ impl TypeChecker<'_, '_> {
+                         "app arg def_eq failed"
+                     );
+                 }
++                if !need_result && i == 0 { return None; }
+                 // Closed codomains need only the universe substitution.
+                 if self.ctx.loose(body) == 0 {
+                     telescope = Some((tenv, body));
+@@ -318,6 +343,7 @@ impl TypeChecker<'_, '_> {
+                     "app arg def_eq failed"
+                 );
+             }
++            if !need_result && i == 0 { return None; }
+             if body.ctx.is_some() {
+                 if self.ctx.ignores_binder(body.body) {
+                     fty = self.apply_closure(depth, body, domain, Some(domain));
+@@ -339,7 +365,7 @@ impl TypeChecker<'_, '_> {
+         if let Some((tenv, t)) = telescope {
+             fty = self.eval(depth, tenv, t);
+         }
+-        fty
++        Some(fty)
+     }
+ 
+     fn infer_proj_v(
