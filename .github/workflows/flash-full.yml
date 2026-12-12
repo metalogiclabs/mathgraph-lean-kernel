@@ -1,4 +1,4 @@
-name: Flash complete Mathlib comparison
+name: Flash matched generic instruction counts
 on:
   push:
     branches: [research/flash-arena-20261212]
@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         arm: [release, candidate]
-        mode: [native, instructions]
+        mode: [instructions]
     env:
       ARM: ${{ matrix.arm }}
-      RUSTFLAGS: -C target-cpu=native
+      RUSTFLAGS: -C target-cpu=x86-64 -C target-feature=-avx,-avx2,-avx512f,-fma
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,15 +42,6 @@ jobs:
           rustc -Vv
           cargo build --locked --release
           sha256sum target/release/sokonanoda
-      - name: Native acceptance and resource sample
-        if: matrix.mode == 'native'
-        run: |
-          set -euo pipefail
-          if command -v perf && perf stat -e instructions true; then
-            perf stat -e instructions,cycles -- target/release/sokonanoda --stdin --nat-extension --string-extension --axiom-allow-all --threads "$WORKERS" < _build/tests/mathlib.ndjson
-          fi
-          /usr/bin/time -v target/release/sokonanoda --stdin --nat-extension --string-extension --axiom-allow-all --threads "$WORKERS" < _build/tests/mathlib.ndjson | tee native.log
-          grep -F 'checked 739167 declarations' native.log
       - name: Build pinned software instruction counter
         if: matrix.mode == 'instructions'
         run: |

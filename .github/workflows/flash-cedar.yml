@@ -1,0 +1,59 @@
+name: Flash Cedar export with Bash
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: ['.github/workflows/flash-cedar.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [cedar]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git rev-parse HEAD:src
+          RUSTFLAGS="-C target-cpu=native" cargo build --release --locked
+          sha256sum target/release/sokonanoda
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover/lean-kernel-arena
+          ref: 0702640f5c53ba7e467423d81b7897a03f14e65b
+          persist-credentials: false
+          path: arena
+      - name: Verify exported bytes and require raw acceptance
+        working-directory: arena
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/lka"
+          "$RUNNER_TEMP/lka/bin/pip" install jinja2 jsonschema markdown pyyaml
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          cat > expected <<'EOF'
+          787b0e0790186f14f79f450896650fe120cd64efcdb4ca9220667612519f0a79  _build/tests/cedar.ndjson
+          799c9744ccb5d10bf5ffb0ea63bc11532aaaf95d7eecc678ec43175f18f66f1c  _build/tests/con-leche.ndjson
+          09d1225013197983fe16b7078f6475707ce13da8f7e92d7c41ab1bc354522567  _build/tests/cslib.ndjson
+          93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba  _build/tests/init.ndjson
+          632943fca6795d48bc13e703aabfaef39931f9445f1275d2150a44f4de7b55e6  _build/tests/navier-stokes-euler.ndjson
+          b63ebfd31193fbbfc7d8aa4314971d4231c86fb2c261c31e1aea8e4feeb3d612  _build/tests/perf/magma-string-n4.ndjson
+          ed9a15a45140b12a52c196cc97e8bca39d0fa98896859f564d98348e0af6b350  _build/tests/perf/magma-string-pair-n9.ndjson
+          31d06d90f2cd6037bb03f98c771304b0530132be514ea1c63b31f3c975fda065  _build/tests/reachability.ndjson
+          15b659c12c14eb5c104b169ff288dcbd35baaff51412f43c9a078f79e9cf2f7d  _build/tests/std.ndjson
+          EOF
+          # The pinned Cedar preparation uses Bash's shopt.
+          sed -i 's/run_cmd(pre_build, cwd=work_dir, shell=True,/run_cmd(["bash", "-c", pre_build], cwd=work_dir, shell=False,/' lka.py
+          for test in $SUITE; do
+            "$RUNNER_TEMP/lka/bin/python" lka.py build-test "$test"
+            f="_build/tests/$test.ndjson"
+            grep -F "  $f" expected | sha256sum -c -
+            /usr/bin/time -v ../target/release/sokonanoda --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < "$f"
+          done
