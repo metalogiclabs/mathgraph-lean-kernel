@@ -1,0 +1,548 @@
+{
+  "official": {
+    "revision": "0702640f5c53ba7e467423d81b7897a03f14e65b",
+    "url": "https://arena.lean-lang.org/results.json",
+    "hardware_instructions": {
+      "alien": 339644750994,
+      "mathgraph": 524077925680
+    },
+    "scored": 248,
+    "either_excluded": 30,
+    "large_sha256": {
+      "cedar": "787b0e0790186f14f79f450896650fe120cd64efcdb4ca9220667612519f0a79",
+      "con-leche": "799c9744ccb5d10bf5ffb0ea63bc11532aaaf95d7eecc678ec43175f18f66f1c",
+      "cslib": "09d1225013197983fe16b7078f6475707ce13da8f7e92d7c41ab1bc354522567",
+      "init": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "mathlib": "f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec",
+      "navier-stokes-euler": "632943fca6795d48bc13e703aabfaef39931f9445f1275d2150a44f4de7b55e6",
+      "perf/magma-string-n4": "b63ebfd31193fbbfc7d8aa4314971d4231c86fb2c261c31e1aea8e4feeb3d612",
+      "perf/magma-string-pair-n9": "ed9a15a45140b12a52c196cc97e8bca39d0fa98896859f564d98348e0af6b350",
+      "reachability": "31d06d90f2cd6037bb03f98c771304b0530132be514ea1c63b31f3c975fda065",
+      "std": "15b659c12c14eb5c104b169ff288dcbd35baaff51412f43c9a078f79e9cf2f7d"
+    },
+    "portable_manifest_sha256": "5a6c139b6b44774a6a4ae7f23840a6aa70c82f840fc79bfecfef5bb260b2704e"
+  },
+  "generic": {
+    "target": "x86-64 -avx,-avx2,-avx512f,-fma",
+    "counter": "DynamoRIO basic-block estimate including libraries. No official rank inference.",
+    "rows": [
+      {
+        "commit": "bc704eebed4e009bc66af1a849f18315c11f1926",
+        "workers": 2,
+        "job": 150447868591,
+        "instructions": 550864798383
+      },
+      {
+        "commit": "39868033bf3b8c8b35c9fbd6807bafc24ef9d411",
+        "workers": 1,
+        "job": 150447868092,
+        "instructions": 482225669791
+      },
+      {
+        "commit": "1d11b60e6b8027adc267664f7a4b4319caa387df",
+        "workers": 1,
+        "job": 150450604337,
+        "instructions": 476203273677
+      }
+    ]
+  },
+  "profile": {
+    "job": 150451189185,
+    "source": "39868033bf3b8c8b35c9fbd6807bafc24ef9d411",
+    "total": 482357295761,
+    "top": [
+      {
+        "symbol_index": 753,
+        "name": "<sokonanoda::checker::tc::TypeChecker>::eval_no_cache",
+        "instructions": 138138724875,
+        "share": 0.28638257592240385
+      },
+      {
+        "symbol_index": 909,
+        "name": "<sokonanoda::checker::tc::TypeChecker>::infer_app_v",
+        "instructions": 50610131245,
+        "share": 0.10492249560598846
+      },
+      {
+        "symbol_index": 752,
+        "name": "<sokonanoda::checker::tc::TypeChecker>::prune_env_cold",
+        "instructions": 47555107231,
+        "share": 0.09858896641331774
+      },
+      {
+        "symbol_index": 904,
+        "name": "<sokonanoda::checker::value::Vals>::intern_frame",
+        "instructions": 26295864484,
+        "share": 0.05451532445987748
+      },
+      {
+        "symbol_index": 750,
+        "name": "<sokonanoda::checker::tc::TypeChecker>::infer_nonvar",
+        "instructions": 24810081007,
+        "share": 0.05143506944962429
+      },
+      {
+        "symbol_index": 776,
+        "name": "<sokonanoda::checker::value::Vals>::app_new",
+        "instructions": 19138594205,
+        "share": 0.03967721515397759
+      },
+      {
+        "symbol_index": 1021,
+        "name": "<sokonanoda::frontend::parser::Parser>::run_over",
+        "instructions": 18025256175,
+        "share": 0.03736909617291497
+      },
+      {
+        "symbol_index": 764,
+        "name": "<sokonanoda::checker::tc::TypeChecker>::apply_new",
+        "instructions": 12844216482,
+        "share": 0.026628013289891433
+      },
+      {
+        "symbol_index": 762,
+        "name": "<sokonanoda::checker::value::Vals>::intern",
+        "instructions": 10693348882,
+        "share": 0.022168937789423165
+      },
+      {
+        "symbol_index": 816,
+        "name": "<sokonanoda::checker::value::Vals>::env_new",
+        "instructions": 9407242847,
+        "share": 0.019502644470544367
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "job": 150445993185,
+      "lines": [
+        "39868033bf3b8c8b35c9fbd6807bafc24ef9d411",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "f7e4d9139f29e83fdc2854b7f7460ea850f98c0a2574fbcb9bcf16b1f6f5f9b3  target/release/sokonanoda",
+        "{\"controls\": 16, \"wrong\": [], \"boundary\": \"Source correspondence controls; acceptance of altered metadata alone is not a proof of False.\"}",
+        "test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+      ],
+      "portable": {
+        "accept": 140,
+        "reject": 98,
+        "all_raw_statuses_match": true
+      }
+    },
+    {
+      "job": 150446339699,
+      "lines": [
+        "de03ffcde3825b63048308022f92177c6fc5e785",
+        "_build/tests/mathlib.ndjson: OK",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "4adc1e49468a96cbd45d1e06a77213d3e2e17d19bebc1e92c8f48ea884db65f7  target/release/sokonanoda",
+        "checked 739167 declarations in 185.206s",
+        "\tUser time (seconds): 184.69",
+        "\tSystem time (seconds): 2.27",
+        "\tMaximum resident set size (kbytes): 4947904",
+        "checked 739167 declarations in 185.206s"
+      ]
+    },
+    {
+      "job": 150446339720,
+      "lines": [
+        "de03ffcde3825b63048308022f92177c6fc5e785",
+        "_build/tests/mathlib.ndjson: OK",
+        "06c257f0f2ff1f64711cfa54620b650e6dd59b7e",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "e61a6f0801922d4c03a129f19443691db5b672f448d953e75a8de34f9a96bc54  target/release/sokonanoda",
+        "checked 739167 declarations in 100.621s",
+        "\tUser time (seconds): 186.04",
+        "\tSystem time (seconds): 2.32",
+        "\tMaximum resident set size (kbytes): 4811460",
+        "checked 739167 declarations in 100.621s"
+      ]
+    },
+    {
+      "job": 150447208568,
+      "lines": [
+        "f5e6ad213441b6ae9c51fda23033b6b1b20716a6",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "c084afae5ba14552676c8a5971d3d7810633ae818ce71a8c1f6a7feb7f750c0d  target/release/sokonanoda",
+        "0702640f5c53ba7e467423d81b7897a03f14e65b",
+        "_build/tests/cslib.ndjson: OK",
+        "checked 413186 declarations in 63.006s",
+        "\tUser time (seconds): 62.61",
+        "\tSystem time (seconds): 0.74",
+        "\tMaximum resident set size (kbytes): 2122004"
+      ]
+    },
+    {
+      "job": 150447208740,
+      "lines": [
+        "f5e6ad213441b6ae9c51fda23033b6b1b20716a6",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "719c242fdeed807ebe557149a0eefa259d672bc806e57abdf0b083109549cb49  target/release/sokonanoda",
+        "0702640f5c53ba7e467423d81b7897a03f14e65b",
+        "_build/tests/con-leche.ndjson: OK",
+        "checked 38246 declarations in 12.965s",
+        "\tUser time (seconds): 12.82",
+        "\tSystem time (seconds): 0.24",
+        "\tMaximum resident set size (kbytes): 1127404"
+      ]
+    },
+    {
+      "job": 150447208809,
+      "lines": [
+        "f5e6ad213441b6ae9c51fda23033b6b1b20716a6",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "0090b8d40ac492f344e1fbc6f8af7d462cbb2689712e9e05f6562438e1ef6f55  target/release/sokonanoda",
+        "0702640f5c53ba7e467423d81b7897a03f14e65b",
+        "_build/tests/reachability.ndjson: OK",
+        "checked 4846 declarations in 8.173s",
+        "\tUser time (seconds): 7.65",
+        "\tSystem time (seconds): 0.53",
+        "\tMaximum resident set size (kbytes): 2166820"
+      ]
+    },
+    {
+      "job": 150447208866,
+      "lines": [
+        "f5e6ad213441b6ae9c51fda23033b6b1b20716a6",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "0090b8d40ac492f344e1fbc6f8af7d462cbb2689712e9e05f6562438e1ef6f55  target/release/sokonanoda",
+        "0702640f5c53ba7e467423d81b7897a03f14e65b",
+        "_build/tests/init.ndjson: OK",
+        "checked 59979 declarations in 5.600s",
+        "\tUser time (seconds): 5.50",
+        "\tSystem time (seconds): 0.15",
+        "\tMaximum resident set size (kbytes): 712760",
+        "_build/tests/std.ndjson: OK",
+        "checked 103885 declarations in 10.241s",
+        "\tUser time (seconds): 10.12",
+        "\tSystem time (seconds): 0.19",
+        "\tMaximum resident set size (kbytes): 836464",
+        "_build/tests/perf/magma-string-n4.ndjson: OK",
+        "checked 3542 declarations in 0.348s",
+        "\tUser time (seconds): 0.32",
+        "\tSystem time (seconds): 0.03",
+        "\tMaximum resident set size (kbytes): 284824",
+        "_build/tests/perf/magma-string-pair-n9.ndjson: OK",
+        "checked 3542 declarations in 1.259s",
+        "\tUser time (seconds): 1.15",
+        "\tSystem time (seconds): 0.11",
+        "\tMaximum resident set size (kbytes): 817472"
+      ]
+    },
+    {
+      "job": 150447868236,
+      "lines": [
+        "6e4730cb689a277d427503c5bceb0dfe5075a14c",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "86acb3d26d3f5d1a36d2798b44ab3fe00ebd9cef4737e9c1e5ee4f5302898993  target/release/sokonanoda",
+        "0702640f5c53ba7e467423d81b7897a03f14e65b",
+        "_build/tests/cedar.ndjson: OK",
+        "checked 151772 declarations in 15.460s",
+        "\tUser time (seconds): 15.33",
+        "\tSystem time (seconds): 0.26",
+        "\tMaximum resident set size (kbytes): 1048176"
+      ]
+    },
+    {
+      "job": 150447868092,
+      "lines": [
+        "6e4730cb689a277d427503c5bceb0dfe5075a14c",
+        "_build/tests/mathlib.ndjson: OK",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "c2f696830c9466ce32cfbed276beb9804777ca4f46cc519684ecc2211598e7cc  target/release/sokonanoda",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 6",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 38",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 2000004",
+        "checked 739167 declarations in 425.624s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 482225669791",
+        "checked 739167 declarations in 425.624s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 482225669791"
+      ]
+    },
+    {
+      "job": 150447868591,
+      "lines": [
+        "6e4730cb689a277d427503c5bceb0dfe5075a14c",
+        "_build/tests/mathlib.ndjson: OK",
+        "06c257f0f2ff1f64711cfa54620b650e6dd59b7e",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "27e6be47061e5d9e2ca20270c64d05e9350ff4462f0f18eabf7c850651e60312  target/release/sokonanoda",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 6",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 38",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 2000004",
+        "checked 739167 declarations in 1411.631s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 550864798383",
+        "checked 739167 declarations in 1411.631s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 550864798383"
+      ]
+    },
+    {
+      "job": 150448155991,
+      "lines": [
+        "8c5f2c6ebb04432a92bf9e1d9bfe62a5c337084a",
+        "_build/tests/mathlib.ndjson: OK",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "e4f813dab0dc376373eea9659eab902c8bab66b7b3ab1d8d44db1b82d65de7c3  release",
+        "3026e09132aa8d844a5b0728b3926a4804be0526dbb06075c42b40de2098b662  current",
+        "fba83d346331e5c764e8273547eeed4745ad0a95642affa0cf59b7ea8ecaadf6  small",
+        "ARM release",
+        "checked 739167 declarations in 67.738s",
+        "native 67.76 123.03 1.88 4952008",
+        "ARM current",
+        "checked 739167 declarations in 72.852s",
+        "native 72.88 136.21 1.85 5941328",
+        "ARM small",
+        "checked 739167 declarations in 68.839s",
+        "native 68.86 128.48 1.73 5034636",
+        "ARM small",
+        "checked 739167 declarations in 67.940s",
+        "native 67.96 126.84 1.69 4964764",
+        "ARM current",
+        "checked 739167 declarations in 72.088s",
+        "native 72.12 134.94 1.72 5864524",
+        "ARM release",
+        "checked 739167 declarations in 66.605s",
+        "native 66.63 120.94 1.79 4846540"
+      ]
+    },
+    {
+      "job": 150448637450,
+      "lines": [
+        "f61c3a48c14308fed8419cee256b1df55da352e9",
+        "_build/tests/mathlib.ndjson: OK",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 6",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 38",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 2000004",
+        "9c54754e7d7039de22c05895b8dabb7919630acb8629ff0190d6711672cce3fd  current",
+        "0865cdfc7e5b8eb4ae552cf78eef6d9c11e57d88f3bcb6b6a87c681ef9e65f21  shared",
+        "298dead5d476678c2d62b53ea1be33c23f8fa265f91a8ba098d3866fbd292cb0  fixed",
+        "42f6fa941bed134e53e1269cd79e9c197848156cbc120cd1c4289a0fc6547ce4  long",
+        "28fa8b2387220f7198c2a035ca0f654bf8eeeabae0a640256dc5d11f0dddc91e  short",
+        "ARM current",
+        "checked 25131 declarations in 2.014s",
+        "native 2.01 1.94 0.09 628888",
+        "checked 25131 declarations in 8.376s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8341050058",
+        "checked 25131 declarations in 8.376s",
+        "ARM shared",
+        "checked 25131 declarations in 2.020s",
+        "native 2.02 1.94 0.09 598228",
+        "checked 25131 declarations in 8.215s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8209567291",
+        "checked 25131 declarations in 8.215s",
+        "ARM fixed",
+        "checked 25131 declarations in 1.989s",
+        "native 1.99 1.92 0.08 612456",
+        "checked 25131 declarations in 8.265s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8327592581",
+        "checked 25131 declarations in 8.265s",
+        "ARM long",
+        "checked 25131 declarations in 2.362s",
+        "native 2.36 2.23 0.15 1001008",
+        "checked 25131 declarations in 8.911s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8543845616",
+        "checked 25131 declarations in 8.911s",
+        "ARM short",
+        "checked 25131 declarations in 1.831s",
+        "native 1.83 1.79 0.06 299196",
+        "checked 25131 declarations in 8.177s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8608178571",
+        "checked 25131 declarations in 8.177s",
+        "ARM short",
+        "checked 25131 declarations in 1.826s",
+        "native 1.82 1.79 0.05 299112",
+        "checked 25131 declarations in 8.117s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8608172664",
+        "checked 25131 declarations in 8.117s",
+        "ARM long",
+        "checked 25131 declarations in 2.318s",
+        "native 2.32 2.18 0.15 1017896",
+        "checked 25131 declarations in 8.933s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8543883431",
+        "checked 25131 declarations in 8.933s",
+        "ARM fixed",
+        "checked 25131 declarations in 2.037s",
+        "native 2.04 1.96 0.10 612508",
+        "checked 25131 declarations in 8.397s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8327542815",
+        "checked 25131 declarations in 8.397s",
+        "ARM shared",
+        "checked 25131 declarations in 2.050s",
+        "native 2.05 1.97 0.09 598160",
+        "checked 25131 declarations in 8.237s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8209568450",
+        "checked 25131 declarations in 8.237s",
+        "ARM current",
+        "checked 25131 declarations in 2.041s",
+        "native 2.04 1.96 0.10 606424",
+        "checked 25131 declarations in 8.400s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8341042273",
+        "checked 25131 declarations in 8.400s"
+      ]
+    },
+    {
+      "job": 150450604337,
+      "lines": [
+        "b11d2c4f09e0cf5a962b208378d965556f49bd5b",
+        "_build/tests/mathlib.ndjson: OK",
+        "f3b566fb05a44f8f2661cc0f2368d408b5855c57",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "5e591ae53db109495f98c409c734b68749499b180da58a6d73e50ef484007df0  target/release/sokonanoda",
+        "test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+        "test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "{\"controls\": 16, \"wrong\": [], \"boundary\": \"Source correspondence controls; acceptance of altered metadata alone is not a proof of False.\"}",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 6",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 38",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 2000004",
+        "checked 739167 declarations in 415.496s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 476203273677",
+        "checked 739167 declarations in 415.496s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 476203273677"
+      ],
+      "portable": {
+        "accept": 140,
+        "reject": 98,
+        "all_raw_statuses_match": true
+      }
+    },
+    {
+      "job": 150451189185,
+      "lines": [
+        "fa2c55580fe2696313c38958416606db96745d72",
+        "_build/tests/mathlib.ndjson: OK",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "d5a277f36fd45390c5a96ffeae92b78a40169318816c046d6c0ad5e967b68a27  target/release/sokonanoda"
+      ]
+    },
+    {
+      "job": 150454767246,
+      "lines": [
+        "006edb2e435f65c88444a3810e8ab78175d608f4",
+        "_build/tests/mathlib.ndjson: OK",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 6",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 38",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 2000004",
+        "4e7406483b5fa31f1731d4fe27e7066750f910b7b881d9da5e8d98b1e6ea99c1  shared",
+        "48a6de762f43dd778ff587746424cd06a5953f9e20fb2e6d8c32a2a87350b661  left",
+        "6558a62e05e50044a8e281224bccf2842dd78fc9387cbb8d8a43d73ef6f2f399  short",
+        "5ec4850112e6c80896e796cf06626c5980577f4835b18f90b912100f08eee3f4  both",
+        "ARM shared",
+        "checked 25131 declarations in 2.479s",
+        "native 2.48 2.43 0.09 591984",
+        "checked 25131 declarations in 6.227s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8227638250",
+        "checked 25131 declarations in 6.227s",
+        "ARM left",
+        "checked 25131 declarations in 2.578s",
+        "native 2.58 2.52 0.10 599204",
+        "checked 25131 declarations in 6.117s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8195566555",
+        "checked 25131 declarations in 6.117s",
+        "ARM short",
+        "checked 25131 declarations in 2.439s",
+        "native 2.44 2.40 0.08 563420",
+        "checked 25131 declarations in 6.058s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8519223758",
+        "checked 25131 declarations in 6.058s",
+        "ARM both",
+        "checked 25131 declarations in 2.612s",
+        "native 2.61 2.56 0.09 595348",
+        "checked 25131 declarations in 6.116s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8592216214",
+        "checked 25131 declarations in 6.116s",
+        "ARM both",
+        "checked 25131 declarations in 2.410s",
+        "native 2.41 2.37 0.08 594088",
+        "checked 25131 declarations in 6.080s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8592242858",
+        "checked 25131 declarations in 6.080s",
+        "ARM short",
+        "checked 25131 declarations in 2.316s",
+        "native 2.32 2.27 0.09 542900",
+        "checked 25131 declarations in 6.005s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8519220656",
+        "checked 25131 declarations in 6.005s",
+        "ARM left",
+        "checked 25131 declarations in 2.442s",
+        "native 2.44 2.38 0.10 595512",
+        "checked 25131 declarations in 6.161s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8195602580",
+        "checked 25131 declarations in 6.161s",
+        "ARM shared",
+        "checked 25131 declarations in 2.661s",
+        "native 2.66 2.62 0.09 614432",
+        "checked 25131 declarations in 5.938s",
+        "MATHGRAPH_DYNAMIC_INSTRUCTIONS 8227742555",
+        "checked 25131 declarations in 5.938s"
+      ]
+    },
+    {
+      "job": 150456998821,
+      "lines": [
+        "c1ba8ca21add523692fa9499de491ab5c0a520b1",
+        "_build/tests/mathlib.ndjson: OK",
+        "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "bd39f819d3a052c63e1b86e838cf974dde73e1e626d5f67a3ad9669c3e6be644  target/release/sokonanoda",
+        "test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+        "test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "{\"controls\": 16, \"wrong\": [], \"boundary\": \"Source correspondence controls; acceptance of altered metadata alone is not a proof of False.\"}",
+        "ARM shared-1",
+        "checked 739167 declarations in 165.610s",
+        "native 165.64 165.11 2.23 4946216",
+        "ARM shared-2",
+        "checked 739167 declarations in 96.067s",
+        "native 96.10 182.04 2.37 5570132"
+      ],
+      "portable": {
+        "accept": 140,
+        "reject": 98,
+        "all_raw_statuses_match": true
+      }
+    },
+    {
+      "job": 150447208990,
+      "lines": [
+        "f5e6ad213441b6ae9c51fda23033b6b1b20716a6",
+        "fa9b26b1fd8aed3c9db4bcf7671cec9da411d6c9",
+        "94c5d19a60b9d2e0222d71874d2aa59f71ed01d3873079e9e663ccd32bd7bb0c  target/release/sokonanoda",
+        "0702640f5c53ba7e467423d81b7897a03f14e65b"
+      ]
+    }
+  ],
+  "failed_attempts": [
+    {
+      "job": 150447208990,
+      "reason": "Cancelled at 55 minutes during lake build of NavierStokes.Arena. No checker verdict."
+    },
+    {
+      "job": 150447208842,
+      "reason": "Cedar pre-build invoked Bash shopt in sh. Recovered in 150447868236."
+    },
+    {
+      "job": 150446339347,
+      "reason": "Instrumented native candidate SIGILL. Paired generic builds supersede this attempt only for software instruction comparison."
+    },
+    {
+      "job": 150447485253,
+      "reason": "Instrumented native prefix SIGILL. Recovered with generic builds in 150448637450."
+    }
+  ]
+}
