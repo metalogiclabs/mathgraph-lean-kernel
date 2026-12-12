@@ -1,0 +1,47 @@
+name: Flash full native two-worker crossover
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: ['.github/workflows/flash-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      RUSTFLAGS: -C target-cpu=native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: _build/tests/mathlib.ndjson
+          key: flash-mathlib-0702640f
+          fail-on-cache-miss: true
+      - name: Bind input and checker
+        run: |
+          set -euo pipefail
+          echo 'f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec  _build/tests/mathlib.ndjson' | sha256sum -c -
+          rustc -Vv
+          git fetch --depth=1 origin bc704eebed4e009bc66af1a849f18315c11f1926
+          for arm in release current small; do
+            git restore -- src
+            case "$arm" in
+              release) git restore --source=FETCH_HEAD -- src ;;
+              small) sed -i 's/128 \* 1024 \* 1024/36 * 1024 * 1024/' src/checker/cache.rs ;;
+            esac
+            cargo build --release --locked
+            cp target/release/sokonanoda "$arm"
+            sha256sum "$arm"
+          done
+      - name: Compare all three builds in opposite orders
+        run: |
+          set -euo pipefail
+          for arm in release current small small current release; do
+            echo "ARM $arm"
+            /usr/bin/time -f 'native %e %U %S %M' "./$arm" --stdin --nat-extension --string-extension --axiom-allow-all --threads 2 < _build/tests/mathlib.ndjson | tee native.log
+            grep -Fq 'checked 739167 declarations' native.log
+          done
