@@ -1,0 +1,43 @@
+name: Flash Arena full export
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: ['.github/workflows/flash-export.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: leanprover/lean-kernel-arena
+          ref: 0702640f5c53ba7e467423d81b7897a03f14e65b
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        id: fixture
+        with:
+          path: _build/tests/mathlib.ndjson
+          key: flash-mathlib-0702640f
+      - name: Export pinned Arena Mathlib
+        if: steps.fixture.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/lka"
+          "$RUNNER_TEMP/lka/bin/pip" install jinja2 jsonschema markdown pyyaml
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          df -h .
+          "$RUNNER_TEMP/lka/bin/python" lka.py build-test mathlib
+      - name: Record export identity
+        run: |
+          wc -lc _build/tests/mathlib.ndjson
+          sha256sum _build/tests/mathlib.ndjson
+          head -1 _build/tests/mathlib.ndjson | cut -c1-250
+      - uses: actions/cache/save@v4
+        if: steps.fixture.outputs.cache-hit != 'true'
+        with:
+          path: _build/tests/mathlib.ndjson
+          key: flash-mathlib-0702640f
