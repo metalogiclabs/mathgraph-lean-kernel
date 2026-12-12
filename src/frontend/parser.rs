@@ -1192,6 +1192,8 @@ impl Parser {
     fn do_app(&mut self, idx: BackRef, fun: u32, arg: u32) {
         let fun = self.get_expr(fun);
         let arg = self.get_expr(arg);
+        let uses = &mut self.terms.exprs.items[fun.index()].fun_uses;
+        *uses = uses.saturating_add(1);
         let node = ExprNode::app(fun, self.node(fun), arg, self.node(arg));
         self.push_expr(idx, node);
     }

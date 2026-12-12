@@ -37,13 +37,14 @@ impl TypeChecker<'_, '_> {
         self.eval_node(depth, env, e, node)
     }
 
+    #[inline(always)]
     fn eval_node(&mut self, depth: u32, env: E, e: ExprId, node: ExprNode) -> V {
         if node.loose == 0 {
             let Some(ls) = self.vals().env_lsub(env) else {
                 return memo!(
                     self.tc_cache.closed_eval_cache,
                     e,
-                    self.eval_no_cache(depth, env, e, node.expr)
+                    self.eval_no_cache(depth, crate::checker::value::EMPTY_ENV, e, node.expr)
                 );
             };
             return memo!(self.tc_cache.closed_lsub_eval_cache, (e, ls), {
@@ -51,22 +52,14 @@ impl TypeChecker<'_, '_> {
                 self.eval_no_cache(depth, base, e, node.expr)
             });
         }
-        if matches!(
-            node.expr,
-            Expr::App { .. }
-                | Expr::Proj { .. }
-                | Expr::Let { .. }
-                | Expr::Pi { .. }
-                | Expr::Lambda { .. }
-        ) {
-            let te = self.prune_env(env, node.mask);
-            return memo!(
-                self.tc_cache.open_eval_cache,
-                (te, e),
-                self.eval_no_cache(depth, te, e, node.expr)
-            );
-        }
-        self.eval_no_cache(depth, env, e, node.expr)
+        // Variables return in eval. All other open expressions use their
+        // projected environment both for the key and for closure capture.
+        let te = self.prune_env(env, node.mask);
+        memo!(
+            self.tc_cache.open_eval_cache,
+            (te, e),
+            self.eval_no_cache(depth, te, e, node.expr)
+        )
     }
 
     fn eval_no_cache(&mut self, depth: u32, env: E, e: ExprId, first: Expr) -> V {
@@ -134,7 +127,7 @@ impl TypeChecker<'_, '_> {
             }
             let mut buf = [MaybeUninit::uninit(); SPINE];
             let spilled;
-            let (head, rev_args) = if let Some(peeled) = self.ctx.peel_apps(e, &mut buf) {
+            let (head, rev_args) = if let Some(peeled) = self.ctx.peel_apps::<false>(e, &mut buf) {
                 peeled
             } else {
                 spilled = self.ctx.unfold_apps_rev(e);
@@ -171,16 +164,14 @@ impl TypeChecker<'_, '_> {
             }
             Expr::App { .. } => unreachable!(),
             Expr::Lambda { binder_type, body } => {
-                let ce = self.key_env(env, e);
                 let loose = self.ctx.loose(body);
-                self.mk_lam_hc(binder_type, Closure::mk_eval(ce, body, loose))
+                self.mk_lam_hc(binder_type, Closure::mk_eval(env, body, loose))
             }
             Expr::Pi { binder_type, body } => {
                 let dom = self.eval(depth, env, binder_type);
                 {
-                    let ce = self.key_env(env, e);
                     let loose = self.ctx.loose(body);
-                    self.mk_pi_hc(dom, Closure::mk_eval(ce, body, loose))
+                    self.mk_pi_hc(dom, Closure::mk_eval(env, body, loose))
                 }
             }
             Expr::Let { .. } => {

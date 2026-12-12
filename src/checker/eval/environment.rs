@@ -80,7 +80,7 @@ impl TypeChecker<'_, '_> {
         if self.vals().env_is_pruned(e, mask) {
             return e;
         }
-        let slot = prune_slot(e, mask);
+        let slot = prune_slot(e, mask) & (self.tc_cache.prune_dm.len() - 1);
         let (m, k, hit) = self.tc_cache.prune_dm[slot];
         if k == e && m == mask {
             return hit;
@@ -211,12 +211,6 @@ impl TypeChecker<'_, '_> {
         }
         self.tc_cache.prune_dm[slot] = (mask, e, r);
         r
-    }
-
-    #[inline(always)]
-    pub(crate) fn key_env(&mut self, env: E, e: ExprId) -> E {
-        let mask = self.ctx.mask(e);
-        self.prune_env(env, mask)
     }
 
     #[inline]

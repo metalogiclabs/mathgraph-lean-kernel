@@ -30,11 +30,12 @@ impl TypeChecker<'_, '_> {
         if steps == 0 {
             return;
         }
-        let closed = self.vals_mut().is_closed(src);
-        let k = self.vals_mut().digest(src);
-        if !closed {
+        // One-block caches never survive into a later checking session.
+        // Leave reduction unchanged and skip saving results for those caches.
+        if self.tc_cache.whnf_admit.is_none() || !self.vals_mut().is_closed(src) {
             return;
         }
+        let k = self.vals_mut().digest(src);
         let (fi, fb) = crate::checker::cache::tenure_slot(k);
         if self.tc_cache.whnf_store_filter[fi] & fb != 0
             && self.tc_cache.whnf_store.get(&k).is_some()
@@ -42,7 +43,7 @@ impl TypeChecker<'_, '_> {
             return;
         }
         let ai = crate::checker::cache::admit_slot(k);
-        let seen = &mut self.tc_cache.whnf_admit[ai];
+        let seen = &mut self.tc_cache.whnf_admit.as_mut().unwrap()[ai];
         if *seen < WHNF_ADMIT_THRESHOLD {
             *seen = seen.saturating_add(1);
             return;
