@@ -1,0 +1,139 @@
+diff --git a/src/checker/eval.rs b/src/checker/eval.rs
+index 31b184a..63466e5 100644
+--- a/src/checker/eval.rs
++++ b/src/checker/eval.rs
+@@ -127,7 +127,7 @@ impl TypeChecker<'_, '_> {
+             }
+             let mut buf = [MaybeUninit::uninit(); SPINE];
+             let spilled;
+-            let (head, rev_args) = if let Some(peeled) = self.ctx.peel_apps(e, &mut buf) {
++            let (head, rev_args) = if let Some(peeled) = self.ctx.peel_apps::<false>(e, &mut buf) {
+                 peeled
+             } else {
+                 spilled = self.ctx.unfold_apps_rev(e);
+diff --git a/src/checker/infer.rs b/src/checker/infer.rs
+index 0cfd161..60ebec5 100644
+--- a/src/checker/infer.rs
++++ b/src/checker/infer.rs
+@@ -271,7 +271,7 @@ impl TypeChecker<'_, '_> {
+     fn infer_app_v(&mut self, flag: InferFlag, depth: u32, env: E, ctx: C, e: ExprId) -> V {
+         let mut buf = [MaybeUninit::uninit(); SPINE];
+         let spilled;
+-        let (head, rev_args) = if let Some(peeled) = self.ctx.peel_apps(e, &mut buf) {
++        let (head, rev_args) = if let Some(peeled) = self.ctx.peel_apps::<true>(e, &mut buf) {
+             peeled
+         } else {
+             spilled = self.ctx.unfold_apps_rev(e);
+diff --git a/src/frontend/parser.rs b/src/frontend/parser.rs
+index de4f383..908ed75 100644
+--- a/src/frontend/parser.rs
++++ b/src/frontend/parser.rs
+@@ -1192,6 +1192,8 @@ impl Parser {
+     fn do_app(&mut self, idx: BackRef, fun: u32, arg: u32) {
+         let fun = self.get_expr(fun);
+         let arg = self.get_expr(arg);
++        let uses = &mut self.terms.exprs.items[fun.index()].fun_uses;
++        *uses = uses.saturating_add(1);
+         let node = ExprNode::app(fun, self.node(fun), arg, self.node(arg));
+         self.push_expr(idx, node);
+     }
+diff --git a/src/term/expr.rs b/src/term/expr.rs
+index 4b87732..6173f3a 100644
+--- a/src/term/expr.rs
++++ b/src/term/expr.rs
+@@ -142,6 +142,9 @@ pub struct ExprNode {
+     /// in an expression which are bound by something above it.
+     pub(crate) loose: u16,
+     pub(crate) mask: u64,
++    // Scheduling hints only. Identity remains the underlying expression.
++    pub(crate) spine_len: u8,
++    pub(crate) fun_uses: u8,
+ }
+ 
+ const _: () = assert!(size_of::<ExprNode>() == 32);
+@@ -195,6 +198,8 @@ impl ExprNode {
+             expr,
+             loose: 0,
+             mask: 0,
++            spine_len: 0,
++            fun_uses: 0,
+         }
+     }
+ 
+@@ -204,6 +209,8 @@ impl ExprNode {
+             expr: Var { dbj_idx },
+             loose: dbj_idx + 1,
+             mask: var_mask(dbj_idx),
++            spine_len: 0,
++            fun_uses: 0,
+         }
+     }
+ 
+@@ -213,6 +220,8 @@ impl ExprNode {
+             expr: App { fun, arg },
+             loose: f.loose.max(a.loose),
+             mask: f.mask | a.mask,
++            spine_len: f.spine_len.saturating_add(1),
++            fun_uses: 0,
+         }
+     }
+ 
+@@ -222,6 +231,8 @@ impl ExprNode {
+             expr: Pi { binder_type, body },
+             loose: t.loose.max(b.loose.saturating_sub(1)),
+             mask: t.mask | b.body_mask(),
++            spine_len: 0,
++            fun_uses: 0,
+         }
+     }
+ 
+@@ -231,6 +242,8 @@ impl ExprNode {
+             expr: Lambda { binder_type, body },
+             loose: t.loose.max(b.loose.saturating_sub(1)),
+             mask: t.mask | b.body_mask(),
++            spine_len: 0,
++            fun_uses: 0,
+         }
+     }
+ 
+@@ -253,6 +266,8 @@ impl ExprNode {
+             },
+             loose: t.loose.max(v.loose.max(b.loose.saturating_sub(1))),
+             mask: t.mask | v.mask | b.body_mask(),
++            spine_len: 0,
++            fun_uses: 0,
+         }
+     }
+ 
+@@ -266,6 +281,8 @@ impl ExprNode {
+             },
+             loose: s.loose,
+             mask: s.mask,
++            spine_len: 0,
++            fun_uses: 0,
+         }
+     }
+ }
+@@ -530,13 +547,21 @@ impl TcCtx<'_> {
+     }
+ 
+     #[inline(always)]
+-    pub(crate) fn peel_apps<'b>(
++    pub(crate) fn peel_apps<'b, const SHARE: bool>(
+         &self,
+         mut e: ExprId,
+         buf: &'b mut SpineBuf,
+     ) -> Option<(ExprId, &'b [ExprId])> {
+         let mut n = 0;
+         while let App { fun, arg } = self.ex(e) {
++            // Stop only at a proper prefix. Limit nested splits to eight
++            // arguments so long spines still use the iterative path.
++            if SHARE && n != 0 {
++                let node = self.node(e);
++                if node.fun_uses >= 3 && (2..=8).contains(&node.spine_len) {
++                    break;
++                }
++            }
+             if n == SPINE {
+                 return None;
+             }

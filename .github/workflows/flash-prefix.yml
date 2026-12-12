@@ -1,0 +1,70 @@
+name: Flash fixed Mathlib prefix comparison
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: ['.github/workflows/flash-prefix.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      RUSTFLAGS: -C target-cpu=native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: _build/tests/mathlib.ndjson
+          key: flash-mathlib-0702640f
+          fail-on-cache-miss: true
+      - name: Bind input and checker
+        run: |
+          set -euo pipefail
+          echo 'f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec  _build/tests/mathlib.ndjson' | sha256sum -c -
+          head -c 134232002 _build/tests/mathlib.ndjson > prefix
+          echo 'c3d1e08032bbfe2dbfc4c8a84fd711ba83296a47d7468d9ce15988efa4acfa3a  prefix' | sha256sum -c -
+          git rev-parse HEAD:src
+          rustc -Vv
+      - name: Build pinned software instruction counter
+        run: |
+          git fetch --depth=1 origin 26f6a99f029b2ebb2225e421b5600780f2dd4d5b
+          git restore --source=FETCH_HEAD -- experiments/flash-session-budget-20261126/{build_counter.py,instruction_counter.c}
+          python3 experiments/flash-session-budget-20261126/build_counter.py
+          cat "$RUNNER_TEMP/flash-dynamorio/identity.json"
+      - name: Calibrate software counter
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/flash-dynamorio"
+          measure() { "$D/DynamoRIO-Linux-11.92.20777/bin64/drrun" -c "$D/instruction-counter.so" -- "$@"; }
+          for n in 1 17 1000000; do
+            printf '.global _start\n_start: mov $%s, %%ecx\n1: dec %%ecx\njnz 1b\nmov $60, %%eax\nxor %%edi, %%edi\nsyscall\n' "$n" > loop.s
+            gcc -nostdlib -static loop.s -o loop
+            measure ./loop 2>&1 | tee loop.log
+            grep -Fx "MATHGRAPH_DYNAMIC_INSTRUCTIONS $((2*n+4))" loop.log
+          done
+      - name: Screen isolated changes on fixed prefix
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/flash-dynamorio"
+          for arm in current shared long short; do
+            git restore -- src
+            case "$arm" in
+              shared) git apply experiments/flash-december/share.patch ;;
+              long) sed -i 's/128 \* 1024 \* 1024/512 * 1024 * 1024/' src/checker/cache.rs ;;
+              short) sed -i 's/128 \* 1024 \* 1024/36 * 1024 * 1024/' src/checker/cache.rs ;;
+            esac
+            cargo build --release --locked
+            cp target/release/sokonanoda "$arm"
+            sha256sum "$arm"
+          done
+          for arm in current shared long short short long shared current; do
+            echo "ARM $arm"
+            /usr/bin/time -f 'native %e %U %S %M' "./$arm" --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < prefix
+            "$D/DynamoRIO-Linux-11.92.20777/bin64/drrun" -c "$D/instruction-counter.so" -- "./$arm" --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < prefix 2>&1 | tee sample
+            grep -F 'checked 25131 declarations' sample
+            grep -Eq '^MATHGRAPH_DYNAMIC_INSTRUCTIONS [1-9][0-9]+$' sample
+          done
