@@ -80,7 +80,7 @@ impl TypeChecker<'_, '_> {
         if self.vals().env_is_pruned(e, mask) {
             return e;
         }
-        let slot = prune_slot(e, mask);
+        let slot = prune_slot(e, mask) & (self.tc_cache.prune_dm.len() - 1);
         let (m, k, hit) = self.tc_cache.prune_dm[slot];
         if k == e && m == mask {
             return hit;

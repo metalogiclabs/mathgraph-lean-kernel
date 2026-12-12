@@ -23,9 +23,10 @@ pub(crate) trait Reset {
     fn reset_shrink(&mut self);
 }
 
-impl<T: Copy + Default, const N: usize> Reset for Box<[T; N]> {
-    fn with_cap(_: usize) -> Self {
-        Box::new([T::default(); N])
+impl<T: Copy + Default> Reset for Box<[T]> {
+    fn with_cap(cap: usize) -> Self {
+        // The projection memo uses a bit mask to index either size.
+        vec![T::default(); cap.next_power_of_two()].into_boxed_slice()
     }
     fn reset(&mut self) {
         self.fill(T::default());
@@ -36,12 +37,14 @@ impl<T: Copy + Default, const N: usize> Reset for Box<[T; N]> {
 }
 
 macro_rules! caches {
+    (@init $small:ident, full_only($init:expr)) => { (!$small).then(|| $init) };
     (@init $small:ident, cap($cap:expr)) => { Reset::with_cap(if $small { SMALL } else { $cap }) };
     (@init $small:ident, $kind:ident($init:expr)) => { $init };
     (@clear $f:expr, cap($cap:expr)) => { Reset::reset(&mut $f) };
     (@clear $f:expr, memos($init:expr)) => { $f.clear_memos() };
     (@clear $f:expr, $kind:ident($init:expr)) => {};
     (@clear_session $f:expr, cap($cap:expr)) => { Reset::reset_shrink(&mut $f) };
+    (@clear_session $f:expr, full_only($init:expr)) => {};
     (@clear_session $f:expr, keep($init:expr)) => {};
     (@clear_session $f:expr, session($init:expr)) => { $f = $init };
     (@clear_session $f:expr, memos($init:expr)) => { $f.reset(ARENA_KEEP) };
@@ -116,14 +119,14 @@ caches! {
         #[keep(Reset::with_cap(SMALL))] whnf_store: PtrMap<u64, (u128, ExprId, ExprId)>,
         #[keep(Box::new([0; 1024]))] whnf_store_filter: Box<[u64; 1024]>,
         #[keep(Box::new([0; 1024]))] whnf_head_filter: Box<[u64; 1024]>,
-        #[keep(vec![0; WHNF_ADMIT_LEN].into_boxed_slice().try_into().expect("admit table size"))]
-        whnf_admit: Box<[u8; WHNF_ADMIT_LEN]>,
+        #[full_only(vec![0; WHNF_ADMIT_LEN].into_boxed_slice().try_into().expect("admit table size"))]
+        whnf_admit: Option<Box<[u8; WHNF_ADMIT_LEN]>>,
         #[cap(SESSION)] global_value_cache: PtrMap<(V, u32), Result<(u128, bool), u8>>,
         #[cap(SESSION)] open_eval_cache: PtrMap<(E, ExprId), V>,
         #[cap(SESSION)] type_cache: PtrMap<(E, ExprId), CachedType>,
         #[cap(SESSION)] quote_cache: PtrMap<(V, u32), ExprId>,
         #[cap(SMALL)] level_subs: PtrMap<(LevelsId, LevelsId), LsubId>,
-        #[cap(0)] prune_dm: Box<[(u64, E, E); PRUNE_DM_LEN]>,
+        #[cap(PRUNE_DM_LEN)] prune_dm: Box<[(u64, E, E)]>,
         #[cap(SMALL)] struct_eta_cache: PtrMap<(V, NameId), Option<V>>,
         #[cap(SMALL)] ind_occ_cache: PtrMap<V, bool>,
         #[memos(Vals::new())] vals: Vals,
