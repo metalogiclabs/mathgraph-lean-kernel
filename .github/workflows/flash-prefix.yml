@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
-      RUSTFLAGS: -C target-cpu=native
+      RUSTFLAGS: -C target-cpu=x86-64 -C target-feature=-avx,-avx2,-avx512f,-fma
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,9 +50,10 @@ jobs:
         run: |
           set -euo pipefail
           D="$RUNNER_TEMP/flash-dynamorio"
-          for arm in current shared long short; do
+          for arm in current shared fixed long short; do
             git restore -- src
             case "$arm" in
+              fixed) git apply experiments/flash-december/fixed.patch ;;
               shared) git apply experiments/flash-december/share.patch ;;
               long) sed -i 's/128 \* 1024 \* 1024/512 * 1024 * 1024/' src/checker/cache.rs ;;
               short) sed -i 's/128 \* 1024 \* 1024/36 * 1024 * 1024/' src/checker/cache.rs ;;
@@ -61,7 +62,7 @@ jobs:
             cp target/release/sokonanoda "$arm"
             sha256sum "$arm"
           done
-          for arm in current shared long short short long shared current; do
+          for arm in current shared fixed long short short long fixed shared current; do
             echo "ARM $arm"
             /usr/bin/time -f 'native %e %U %S %M' "./$arm" --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < prefix
             "$D/DynamoRIO-Linux-11.92.20777/bin64/drrun" -c "$D/instruction-counter.so" -- "./$arm" --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < prefix 2>&1 | tee sample

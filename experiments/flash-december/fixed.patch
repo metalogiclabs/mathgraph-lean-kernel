@@ -1,0 +1,102 @@
+diff --git a/src/checker/eval.rs b/src/checker/eval.rs
+index 31b184a..968c1c6 100644
+--- a/src/checker/eval.rs
++++ b/src/checker/eval.rs
+@@ -40,7 +40,12 @@ impl TypeChecker<'_, '_> {
+     #[inline(always)]
+     fn eval_node(&mut self, depth: u32, env: E, e: ExprId, node: ExprNode) -> V {
+         if node.loose == 0 {
+-            let Some(ls) = self.vals().env_lsub(env) else {
++            let ls = if node.fixed_levels {
++                None
++            } else {
++                self.vals().env_lsub(env)
++            };
++            let Some(ls) = ls else {
+                 return memo!(
+                     self.tc_cache.closed_eval_cache,
+                     e,
+diff --git a/src/frontend/parser.rs b/src/frontend/parser.rs
+index de4f383..92695a1 100644
+--- a/src/frontend/parser.rs
++++ b/src/frontend/parser.rs
+@@ -1185,7 +1185,9 @@ impl Parser {
+     fn do_const(&mut self, idx: BackRef, name: u32, us: &[u32]) {
+         let name = self.get_name(name);
+         let levels = self.get_levels(us);
+-        self.push_expr(idx, ExprNode::leaf(Expr::Const { name, levels }));
++        let mut node = ExprNode::leaf(Expr::Const { name, levels });
++        node.fixed_levels = us.iter().all(|&i| self.get_level(i) == ZERO);
++        self.push_expr(idx, node);
+     }
+ 
+     #[inline]
+diff --git a/src/term/expr.rs b/src/term/expr.rs
+index 4b87732..ead830a 100644
+--- a/src/term/expr.rs
++++ b/src/term/expr.rs
+@@ -142,6 +142,8 @@ pub struct ExprNode {
+     /// in an expression which are bound by something above it.
+     pub(crate) loose: u16,
+     pub(crate) mask: u64,
++    /// True only when level substitution cannot change this expression.
++    pub(crate) fixed_levels: bool,
+ }
+ 
+ const _: () = assert!(size_of::<ExprNode>() == 32);
+@@ -195,6 +197,7 @@ impl ExprNode {
+             expr,
+             loose: 0,
+             mask: 0,
++            fixed_levels: matches!(expr, NatLit { .. } | StringLit { .. } | Sort { level: ZERO }),
+         }
+     }
+ 
+@@ -204,6 +207,7 @@ impl ExprNode {
+             expr: Var { dbj_idx },
+             loose: dbj_idx + 1,
+             mask: var_mask(dbj_idx),
++            fixed_levels: true,
+         }
+     }
+ 
+@@ -213,6 +217,7 @@ impl ExprNode {
+             expr: App { fun, arg },
+             loose: f.loose.max(a.loose),
+             mask: f.mask | a.mask,
++            fixed_levels: f.fixed_levels && a.fixed_levels,
+         }
+     }
+ 
+@@ -222,6 +227,7 @@ impl ExprNode {
+             expr: Pi { binder_type, body },
+             loose: t.loose.max(b.loose.saturating_sub(1)),
+             mask: t.mask | b.body_mask(),
++            fixed_levels: t.fixed_levels && b.fixed_levels,
+         }
+     }
+ 
+@@ -231,6 +237,7 @@ impl ExprNode {
+             expr: Lambda { binder_type, body },
+             loose: t.loose.max(b.loose.saturating_sub(1)),
+             mask: t.mask | b.body_mask(),
++            fixed_levels: t.fixed_levels && b.fixed_levels,
+         }
+     }
+ 
+@@ -253,6 +260,7 @@ impl ExprNode {
+             },
+             loose: t.loose.max(v.loose.max(b.loose.saturating_sub(1))),
+             mask: t.mask | v.mask | b.body_mask(),
++            fixed_levels: t.fixed_levels && v.fixed_levels && b.fixed_levels,
+         }
+     }
+ 
+@@ -266,6 +274,7 @@ impl ExprNode {
+             },
+             loose: s.loose,
+             mask: s.mask,
++            fixed_levels: s.fixed_levels,
+         }
+     }
+ }
