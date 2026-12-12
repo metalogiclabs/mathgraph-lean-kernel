@@ -213,12 +213,6 @@ impl TypeChecker<'_, '_> {
         r
     }
 
-    #[inline(always)]
-    pub(crate) fn key_env(&mut self, env: E, e: ExprId) -> E {
-        let mask = self.ctx.mask(e);
-        self.prune_env(env, mask)
-    }
-
     #[inline]
     pub(super) fn spine_snoc_hc(&mut self, prev: S, elim: Elim) -> S {
         self.tc_cache.vals.snoc(prev, elim)

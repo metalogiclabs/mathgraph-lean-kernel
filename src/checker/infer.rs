@@ -162,7 +162,8 @@ impl TypeChecker<'_, '_> {
             App { .. } | Lambda { .. } | Pi { .. } | Let { .. } | Proj { .. } => {}
         }
 
-        let key = (self.prune_env(env, node.mask), e);
+        let env = self.prune_env(env, node.mask);
+        let key = (env, e);
         let scope = self.uparam_scope();
         if let Some(cached) = self.tc_cache.type_cache.get(&key)
             && (flag == InferOnly || cached.checked_under == scope)
@@ -209,7 +210,7 @@ impl TypeChecker<'_, '_> {
                     Closure::mk_eval(EMPTY_ENV, binder_type, binder_loose)
                 } else {
                     let body_loose = self.ctx.loose(body);
-                    Closure::mk_infer(self.key_env(env, e), ctx, body, body_loose)
+                    Closure::mk_infer(env, ctx, body, body_loose)
                 };
                 self.mk_pi_hc(dom, clo)
             }
@@ -289,6 +290,11 @@ impl TypeChecker<'_, '_> {
                         self.conv_types_at(depth, domain, arg_ty),
                         "app arg def_eq failed"
                     );
+                }
+                // Closed codomains need only the universe substitution.
+                if self.ctx.loose(body) == 0 {
+                    telescope = Some((tenv, body));
+                    continue;
                 }
                 let av = if self.ctx.ignores_binder(body) {
                     self.placeholder()

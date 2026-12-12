@@ -1,0 +1,47 @@
+name: Flash December portable verification
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: ['src/**', '.github/workflows/flash-portable.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      RUSTFLAGS: -C target-cpu=native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          rustc -Vv
+          git rev-parse HEAD:src
+          cargo build --release --locked
+          sha256sum target/release/sokonanoda
+          python3 experiments/flash-upstream-repair-20261126/metadata_controls.py --binary "$PWD/target/release/sokonanoda" --out "$RUNNER_TEMP/controls"
+      - name: Check exact portable suite with one worker
+        run: |
+          set -euo pipefail
+          mkdir inputs
+          cd inputs
+          curl -fsSL https://arena.lean-lang.org/lean-arena-tests.tar.gz | tar xz
+          find good bad -type f -name '*.ndjson' | LC_ALL=C sort | xargs sha256sum > manifest
+          echo '5a6c139b6b44774a6a4ae7f23840a6aa70c82f840fc79bfecfef5bb260b2704e  manifest' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          files=sorted(Path('.').rglob('*.ndjson'))
+          assert len(files)==238
+          failed=[]
+          for f in files:
+              with f.open('rb') as src:
+                  p=subprocess.run(['../target/release/sokonanoda','--stdin','--nat-extension','--string-extension','--axiom-allow-all','--threads','1'],stdin=src,capture_output=True,timeout=240)
+              print(f,p.returncode,flush=True)
+              if p.returncode != int(f.parts[0]=='bad'):
+                  failed.append((str(f),p.returncode,p.stderr[:200]))
+          assert not failed,failed
+          PY
+      - run: cargo test --locked --release
