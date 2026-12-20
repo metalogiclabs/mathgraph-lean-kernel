@@ -1,0 +1,93 @@
+diff --git a/src/checker/cache.rs b/src/checker/cache.rs
+index d11c13e..f25fa35 100644
+--- a/src/checker/cache.rs
++++ b/src/checker/cache.rs
+@@ -7,6 +7,25 @@ use crate::checker::value::{E, LsubId, V, Vals};
+ use crate::term::hash::GOLDEN;
+ use crate::term::id::{ExprId, LevelId, LevelsId, NameId};
+ 
++// Observation only. No lookup here participates in a checker decision.
++#[derive(Default)]
++pub(crate) struct MemoObservation {
++    pub(crate) seen: crate::term::hash::FxHashMap<(ExprId, Option<LsubId>, u32, V), E>,
++    pub(crate) events: u64,
++    pub(crate) open: u64,
++    pub(crate) cross_env: u64,
++    pub(crate) covered: u64,
++    pub(crate) capped: u64,
++}
++impl Drop for MemoObservation {
++    fn drop(&mut self) {
++        if self.events != 0 {
++            eprintln!("MEMO_OBS {} {} {} {} {}", self.events, self.open,
++                self.cross_env, self.covered, self.capped);
++        }
++    }
++}
++
+ pub(crate) const PRUNE_DM_LEN: usize = 1 << 14;
+ pub(crate) const PRUNE_DM_SHIFT: u32 = 64 - 14;
+ 
+@@ -101,6 +120,7 @@ pub(crate) use memo;
+ 
+ caches! {
+     pub struct TcCache {
++        #[keep(MemoObservation::default())] memo_observation: MemoObservation,
+         #[cap(SESSION_SMALL)] unfold_const_cache: PtrMap<(NameId, LevelsId), V>,
+         #[cap(SMALL)] arithmetic_delta_cache: PtrMap<V, V>,
+         #[cap(SMALL)] rec_rule_cache: PtrMap<(ExprId, LevelsId), V>,
+diff --git a/src/checker/eval.rs b/src/checker/eval.rs
+index 63466e5..d7fcb80 100644
+--- a/src/checker/eval.rs
++++ b/src/checker/eval.rs
+@@ -63,6 +63,38 @@ impl TypeChecker<'_, '_> {
+     }
+ 
+     fn eval_no_cache(&mut self, depth: u32, env: E, e: ExprId, first: Expr) -> V {
++        if !self.ordered_declaration {
++            return self.eval_no_cache_impl(depth, env, e, first);
++        }
++        let start = self.tc_cache.memo_observation.events;
++        let already_covered = self.tc_cache.memo_observation.covered;
++        self.tc_cache.memo_observation.events += 1;
++        let open = self.ctx.node(e).loose != 0;
++        let ls = self.vals().env_lsub(env);
++        let value = self.eval_no_cache_impl(depth, env, e, first);
++        if open {
++            let obs = &mut self.tc_cache.memo_observation;
++            obs.open += 1;
++            let key = (e, ls, depth, value);
++            if let Some(&prior) = obs.seen.get(&key) {
++                if prior != env {
++                    obs.cross_env += 1;
++                    // Nested events already attributed to a child are not
++                    // counted again. Counts, not instructions or proof of reuse.
++                    let subtree = obs.events - start;
++                    let nested = obs.covered - already_covered;
++                    obs.covered += subtree - nested;
++                }
++            } else if obs.seen.len() < 500_000 {
++                obs.seen.insert(key, env);
++            } else {
++                obs.capped += 1;
++            }
++        }
++        value
++    }
++
++    fn eval_no_cache_impl(&mut self, depth: u32, env: E, e: ExprId, first: Expr) -> V {
+         if let Expr::App { fun, arg } = first {
+             if let Expr::App { fun: f2, arg: a2 } = self.ctx.ex(arg) {
+                 let first_fun = fun;
+diff --git a/src/checker/tc.rs b/src/checker/tc.rs
+index d6c9f40..e3da792 100644
+--- a/src/checker/tc.rs
++++ b/src/checker/tc.rs
+@@ -59,6 +59,7 @@ impl ExportFile {
+ 
+     fn check_simple_declar<'t>(&'t self, ctx: &mut TcCtx<'t>, cache: &mut TcCache, d: &Declar) {
+         use Declar::{Axiom, Definition, Opaque, Theorem};
++        cache.memo_observation.seen.clear();
+         let env = self.new_env(EnvLimit::ByName(d.info().name));
+         let mut tc = TypeChecker::new(ctx, &env, Some(*d.info()), cache);
+         tc.ordered_declaration = true;

@@ -1,0 +1,76 @@
+name: Flash consequential memoization observational census
+on:
+  push:
+    branches: [research/flash-arena-20261212]
+    paths: [.github/workflows/flash-memo-observation.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      RUSTFLAGS: -C target-cpu=native
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: _build/tests/mathlib.ndjson
+          key: flash-mathlib-0702640f
+          fail-on-cache-miss: true
+      - name: Bind exact archived input, source and observation
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/memo-evidence"
+          OUT="$RUNNER_TEMP/memo-evidence"
+          git rev-parse HEAD > "$OUT/commit.txt"
+          echo 'f749dfd084fc0727d107c7aaded7d492cebfc0b517cfaa7337d8a7578a6c0dec  _build/tests/mathlib.ndjson' | sha256sum -c -
+          git fetch --depth=1 origin 1d11b60e6b8027adc267664f7a4b4319caa387df
+          test "$(git rev-parse FETCH_HEAD:src)" = f3b566fb05a44f8f2661cc0f2368d408b5855c57
+          git restore --source=FETCH_HEAD -- src
+          git diff --exit-code FETCH_HEAD -- src Cargo.toml Cargo.lock
+          sha256sum experiments/flash-december/consequential-observation.patch > "$OUT/patch-sha256.txt"
+          git apply --check experiments/flash-december/consequential-observation.patch
+          git apply experiments/flash-december/consequential-observation.patch
+          git diff FETCH_HEAD -- src > "$OUT/source-diff.patch"
+          rustc -Vv > "$OUT/compiler.txt"
+          cargo build --release --locked
+          sha256sum target/release/sokonanoda > "$OUT/executable-sha256.txt"
+          cargo test --release --locked 2>&1 | tee "$OUT/tests.log"
+      - name: Run observational comparison domain without changing any verdicts
+        run: |
+          set -euxo pipefail
+          OUT="$RUNNER_TEMP/memo-evidence"
+          head -c 134232002 _build/tests/mathlib.ndjson > prefix
+          echo 'c3d1e08032bbfe2dbfc4c8a84fd711ba83296a47d7468d9ce15988efa4acfa3a  prefix' | sha256sum -c -
+          for item in prefix full; do
+            if [ "$item" = prefix ]; then f=prefix; n=25131; else f=_build/tests/mathlib.ndjson; n=739167; fi
+            timeout 20m target/release/sokonanoda --stdin --nat-extension --string-extension --axiom-allow-all --threads 1 < "$f" 2>&1 | tee "$OUT/$item.log"
+            grep -Fq "checked $n declarations" "$OUT/$item.log"
+            grep -q '^MEMO_OBS ' "$OUT/$item.log"
+          done
+          python - "$OUT" <<'PY'
+          import json,pathlib,sys
+          out=pathlib.Path(sys.argv[1])
+          result={}
+          for name in ('prefix','full'):
+              rows=[list(map(int,l.split()[1:])) for l in (out/(name+'.log')).read_text().splitlines() if l.startswith('MEMO_OBS ')]
+              assert rows and all(len(row)==5 for row in rows)
+              nums=list(map(sum,zip(*rows)))
+              assert nums[2]<=nums[1]<=nums[0] and nums[3]<=nums[0]
+              result[name]=dict(zip(('events','open','cross_env','covered_disjoint_events','capped'),nums))
+          result['boundary']='observed same value ID for same expression, exact level substitution, depth and declaration, differing projected environment. No reuse, instruction-saving or soundness claim. Cap may omit observations.'
+          (out/'census.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consequential-memo-observation
+          path: ${{ runner.temp }}/memo-evidence
+          if-no-files-found: warn
+          retention-days: 30
