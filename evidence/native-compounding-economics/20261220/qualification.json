@@ -1,0 +1,210 @@
+{
+  "qualification": "WARRANTED_BOUNDED_NEGATIVE_RECEIPT_AUDIT",
+  "scientific_state": "REJECTED_STRICT_TWO_CORPUS_CPU_GAIN",
+  "run": 50563153940,
+  "head": "d11f4122650f69f950dc8d7267c492f4c84918ef",
+  "evidence_zip_sha256": "04ab8acefc6a41765722b79480cfc24167f2ac535a283ee400911d50fe38284f",
+  "cedar_zip_sha256": "3404b366e90ed55688785f5b07737b034e98d7caa47e90fcb7abbeadadeacc9a",
+  "cedar_content_sha256": "3f019bea8c323ffac0f56c2de9fa53f814a6395f8c02b5fbfa2999db434bb98c",
+  "cedar_bytes": 829313017,
+  "cedar_lines": 14581907,
+  "std_manifest_sha256": "0f7993829d6fcc8b07d177a3879024fbbc8908f7c6fd9cb2fa93370e4397e204",
+  "std_corpus_bytes_independently_rehashed": false,
+  "observations": 30,
+  "declarations_per_run": {
+    "std": 93049,
+    "cedar": 139091
+  },
+  "declarations_checked_with_repetitions": 3482100,
+  "prior_source_manifests_match": true,
+  "medians": {
+    "std": {
+      "cold": {
+        "wall": "13.58",
+        "cpu": "13.57",
+        "rss_kib": 937744
+      },
+      "warm1": {
+        "wall": "13.48",
+        "cpu": "13.47",
+        "rss_kib": 937724
+      },
+      "warm12": {
+        "wall": "13.42",
+        "cpu": "13.42",
+        "rss_kib": 937736
+      },
+      "warm123": {
+        "wall": "13.40",
+        "cpu": "13.40",
+        "rss_kib": 939744
+      },
+      "sham123": {
+        "wall": "13.24",
+        "cpu": "13.24",
+        "rss_kib": 937760
+      }
+    },
+    "cedar": {
+      "cold": {
+        "wall": "50.57",
+        "cpu": "50.55",
+        "rss_kib": 3206216
+      },
+      "warm1": {
+        "wall": "50.81",
+        "cpu": "50.79",
+        "rss_kib": 3207896
+      },
+      "warm12": {
+        "wall": "50.79",
+        "cpu": "50.77",
+        "rss_kib": 3210016
+      },
+      "warm123": {
+        "wall": "50.57",
+        "cpu": "50.56",
+        "rss_kib": 3206560
+      },
+      "sham123": {
+        "wall": "50.40",
+        "cpu": "50.38",
+        "rss_kib": 3212180
+      }
+    }
+  },
+  "relative_cpu_savings": {
+    "std": {
+      "cold": "0.0125276344878408253500368460",
+      "warm12": "0.0014903129657228017883755589",
+      "sham123": "-0.012084592145015105740181269"
+    },
+    "cedar": {
+      "cold": "-0.000197823936696340257171118",
+      "warm12": "0.0041363009651368918652747686",
+      "sham123": "-0.003572846367606192933703851"
+    }
+  },
+  "paired_warm123_minus_sham_cpu_seconds": {
+    "std": [
+      "0.28",
+      "-0.16",
+      "0.07"
+    ],
+    "cedar": [
+      "-0.39",
+      "0.74",
+      "-0.37"
+    ]
+  },
+  "k3_diagnostics": {
+    "std": {
+      "warm123": [
+        {
+          "opportunities": 14067548,
+          "bypasses": 14067548
+        },
+        {
+          "opportunities": 14067713,
+          "bypasses": 14067713
+        },
+        {
+          "opportunities": 14067875,
+          "bypasses": 14067875
+        }
+      ],
+      "sham123": [
+        {
+          "opportunities": 14067856,
+          "bypasses": 0
+        },
+        {
+          "opportunities": 14067649,
+          "bypasses": 0
+        },
+        {
+          "opportunities": 14068414,
+          "bypasses": 0
+        }
+      ]
+    },
+    "cedar": {
+      "warm123": [
+        {
+          "opportunities": 19932721,
+          "bypasses": 19932721
+        },
+        {
+          "opportunities": 19932205,
+          "bypasses": 19932205
+        },
+        {
+          "opportunities": 19931416,
+          "bypasses": 19931416
+        }
+      ],
+      "sham123": [
+        {
+          "opportunities": 19931898,
+          "bypasses": 0
+        },
+        {
+          "opportunities": 19932435,
+          "bypasses": 0
+        },
+        {
+          "opportunities": 19932296,
+          "bypasses": 0
+        }
+      ]
+    }
+  },
+  "builds": {
+    "cold": {
+      "wall": "41.34",
+      "cpu": "73.58",
+      "rss_kib": 472568
+    },
+    "warm1": {
+      "wall": "41.09",
+      "cpu": "73.51",
+      "rss_kib": 472396
+    },
+    "warm12": {
+      "wall": "39.49",
+      "cpu": "71.34",
+      "rss_kib": 474056
+    },
+    "warm123": {
+      "wall": "38.47",
+      "cpu": "69.22",
+      "rss_kib": 472600
+    },
+    "sham123": {
+      "wall": "38.24",
+      "cpu": "69.03",
+      "rss_kib": 473176
+    }
+  },
+  "materialize_wall_seconds": {
+    "cold": "0.00125347",
+    "warm1": "0.056406294",
+    "warm12": "0.08051938",
+    "warm123": "0.099292128",
+    "sham123": "0.098538141"
+  },
+  "boundary": "Independent artifact/receipt audit, not a fresh native replication, proof of soundness, or statistical estimate of zero benefit.",
+  "independent_cross_checks": {
+    "job_log_timing_receipts_match": 30,
+    "job_log_execution_sequence_matches_frozen_rotations": true,
+    "github_exact_head_materializer_bytes_match_receipt": 3,
+    "materialized_source_manifests_match_prior_attempt": 5,
+    "run_artifact_152_members": 152,
+    "artifact_ids": {
+      "native_receipts": 17340733898,
+      "exact_cedar": 17341391292,
+      "first_attempt": 17337554903
+    },
+    "receipt_audit_script_sha256": "5405a6b3aa633d5882384479393f03519e87680e4859f3ecc3bcdd7703668bb0"
+  }
+}
