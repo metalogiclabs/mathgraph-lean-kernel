@@ -1,0 +1,223 @@
+name: Native counter-free K3 economics
+on:
+  push:
+    branches: [research/native-compounding-economics-20261220]
+    paths: ['.github/workflows/native-compounding-counterfree.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-compounding-counterfree-20261220
+  cancel-in-progress: false
+jobs:
+  economics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17341391292'
+          run-id: '50563153940'
+          github-token: ${{ github.token }}
+          path: frozen-cedar
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17340733898'
+          run-id: '50563153940'
+          github-token: ${{ github.token }}
+          path: prior-receipts
+          merge-multiple: true
+      - uses: cachix/install-nix-action@v31
+      - name: Freeze factorial protocol and sources
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p /tmp/k3-evidence
+          cat > /tmp/k3-evidence/protocol.txt <<'EOF'
+          Objective: distinguish true K3 computation savings from asymmetric diagnostic overhead.
+          Prior native run 50563153940, independent qualification at 99e5260e4049c31fd41ad9e3b98c785a07139c06.
+          Base checker 08ddb26718c86213262943ca19ae8cf1b03fa922, Arena d5b55d7a3e26ea6226688e909b1bbff119772a4b.
+          Exact prior Cedar artifact 17341391292, and regenerate the exact historical Std digest. No alternative input selection.
+          Four counter-free arms: cold, K12, real K123, sham K123. Two separate diagnostic treatments: instrumented real and instrumented sham.
+          Six balanced blocks per corpus; each arm occurs at every position once, each ordered adjacent pair occurs once. 72 native executions, one pinned logical CPU, single checker worker.
+          Counter-free transformation removes only K3 diagnostic imports, globals, increments and summary. Real versus sham source must differ only at historical continuation guard.
+          Instrumented arms demonstrate activity and enable descriptive difference-in-differences; their timings do not decide the counter-free primary gate.
+          Primary: native median CPU (user+system) real free strictly lower than cold, K12, sham free on both corpora.
+          Practical secondary K3 gate: median within-block real-vs-sham savings at least 1% and 5/6 positive pairs on both; descriptive, not a significance claim.
+          Preserve all native observations before adjudication. Exact prior nonempty declaration counts and full stdout, successful exit, and expected stderr mandatory.
+          Build and materialization costs recorded; discovery, storage and invalidation lifetime cost remain unknown.
+          Historical permissible axiom policy and source fragment unchanged. Not prospective capability acquisition, soundness proof, or leaderboard qualification.
+          EOF
+          git rev-parse HEAD | tee /tmp/k3-evidence/workflow-head.txt
+          test "$(cat prior-receipts/workflow-head.txt)" = d11f4122650f69f950dc8d7267c492f4c84918ef
+          (
+            cd prior-receipts
+            printf '%s\n' '7998f30b7e6c621f557de883df85ddf69ff8af532985ad5dd3d9a172bcd1af31  src-cold.sha256' '13306d9c946869593c9355bbe617d87ae2baae734d5ed43a441cda56b4794af9  src-warm12.sha256' '1ff9db0fec5c9b320dc61833cc9a7cbd038bfdf38f30baffe5205145af198be0  src-warm123.sha256' '906de65703099a27b30cf4bace2e7e03279ae32b0d34d3b445464bdab8d3f1fa  src-sham123.sha256' | sha256sum -c -
+          )
+          sha256sum experiments/apply_blind_kernel_interface_v38.py experiments/apply_msi_sort_interface_regenesis_v37.py experiments/apply_recursive_second_interface_v40.py experiments/apply_g3_realizer_v41.py experiments/strip_k3_diagnostics_20261220.py experiments/adjudicate_k3_counterfree_20261220.py | tee /tmp/k3-evidence/materializers.sha256
+          printf '%s\n' '{"winner_id":"c0","winner_materializer":"sort","selection_uses_heldout":false}' >/tmp/g1.json
+          printf '%s\n' '{"winner_id":"c1","winner_materializer":"pi","selection_uses_heldout":false}' >/tmp/g2.json
+          printf '%s\n' '{"winner_id":"c3","winner_materializer":"pi_continuation","selection_uses_heldout":false}' >/tmp/g3.json
+          sha256sum /tmp/g?.json > /tmp/k3-evidence/lineage.sha256
+          cmp /tmp/k3-evidence/lineage.sha256 prior-receipts/lineage.sha256
+          cat >/tmp/checker.json <<'EOF'
+          {"use_stdin":true,"nat_extension":true,"string_extension":true,"unpermitted_axiom_hard_error":false,"unsafe_permit_all_axioms":true,"num_threads":1,"print_success_message":true}
+          EOF
+          cmp /tmp/checker.json prior-receipts/checker.json
+          cp /tmp/checker.json /tmp/k3-evidence/checker.json
+          python3 experiments/adjudicate_k3_counterfree_20261220.py --schedule > /tmp/k3-evidence/schedule.tsv
+          test "$(wc -l < /tmp/k3-evidence/schedule.tsv)" = 72
+          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+          taskset -c "$cpu" true
+          printf '%s\n' "$cpu" > /tmp/k3-evidence/cpu.txt
+          uname -a > /tmp/k3-evidence/host.txt
+          lscpu >> /tmp/k3-evidence/host.txt
+
+      - name: Verify exact corpus pair
+        id: exports
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git init arena
+          git -C arena remote add origin https://github.com/leanprover/lean-kernel-arena.git
+          git -C arena fetch --depth 1 origin d5b55d7a3e26ea6226688e909b1bbff119772a4b
+          git -C arena checkout --detach FETCH_HEAD
+          test "$(git -C arena rev-parse HEAD)" = d5b55d7a3e26ea6226688e909b1bbff119772a4b
+          cd arena
+          /usr/bin/time -o /tmp/k3-evidence/export-std.time -f '%e %U %S %M %x' nix develop -c ./lka.py build-test std | tee /tmp/k3-evidence/export-std.txt
+          test -s _build/tests/std.ndjson
+          test -s ../frozen-cedar/cedar.ndjson
+          mv ../frozen-cedar/cedar.ndjson _build/tests/cedar.ndjson
+          printf '%s\n' '0f7993829d6fcc8b07d177a3879024fbbc8908f7c6fd9cb2fa93370e4397e204  _build/tests/std.ndjson' '3f019bea8c323ffac0f56c2de9fa53f814a6395f8c02b5fbfa2999db434bb98c  _build/tests/cedar.ndjson' > /tmp/k3-evidence/corpora.sha256
+          sha256sum -c /tmp/k3-evidence/corpora.sha256
+          wc -lc _build/tests/{std,cedar}.ndjson | tee /tmp/k3-evidence/corpus-sizes.txt
+          chmod a-w _build/tests/{std,cedar}.ndjson
+          nix develop -c rustc --version | tee /tmp/k3-evidence/rust-version.txt
+          cmp /tmp/k3-evidence/rust-version.txt ../prior-receipts/rust-version.txt
+
+      - name: Materialize and compare exact prior sources
+        shell: bash
+        run: |
+          set -euxo pipefail
+          BASE=08ddb26718c86213262943ca19ae8cf1b03fa922
+          git init /tmp/k3-base
+          git -C /tmp/k3-base remote add origin https://github.com/metalogiclabs/mathgraph-lean-kernel.git
+          git -C /tmp/k3-base fetch --depth 1 origin "$BASE"
+          git -C /tmp/k3-base checkout --detach FETCH_HEAD
+          test "$(git -C /tmp/k3-base rev-parse HEAD)" = "$BASE"
+          for arm in cold warm12 shared_i sham_i; do
+            mkdir -p "/tmp/k3-$arm"
+            git -C /tmp/k3-base archive HEAD | tar -x -C "/tmp/k3-$arm"
+            (
+              cd "/tmp/k3-$arm"
+              start=$(date +%s%N)
+              if [ "$arm" != cold ]; then
+                python3 "$GITHUB_WORKSPACE/experiments/apply_blind_kernel_interface_v38.py" /tmp/g1.json shared
+                python3 "$GITHUB_WORKSPACE/experiments/apply_recursive_second_interface_v40.py" /tmp/g2.json shared
+              fi
+              prior="$arm"
+              if [ "$arm" = shared_i ]; then
+                python3 "$GITHUB_WORKSPACE/experiments/apply_g3_realizer_v41.py" /tmp/g3.json shared
+                prior=warm123
+              elif [ "$arm" = sham_i ]; then
+                python3 "$GITHUB_WORKSPACE/experiments/apply_g3_realizer_v41.py" /tmp/g3.json sham
+                prior=sham123
+              fi
+              echo "$(( $(date +%s%N) - start ))" > "/tmp/k3-evidence/materialize-$arm.ns"
+              find src -type f -print0 | sort -z | xargs -0 sha256sum > "/tmp/k3-evidence/src-$arm.sha256"
+              cmp "/tmp/k3-evidence/src-$arm.sha256" "$GITHUB_WORKSPACE/prior-receipts/src-$prior.sha256"
+            )
+          done
+          for arm in shared sham; do
+            cp -a "/tmp/k3-${arm}_i" "/tmp/k3-$arm"
+            (
+              cd "/tmp/k3-$arm"
+              start=$(date +%s%N)
+              python3 "$GITHUB_WORKSPACE/experiments/strip_k3_diagnostics_20261220.py" "$arm"
+              echo "$(( $(date +%s%N) - start ))" > "/tmp/k3-evidence/strip-$arm.ns"
+              find src -type f -print0 | sort -z | xargs -0 sha256sum > "/tmp/k3-evidence/src-$arm.sha256"
+            )
+            cmp "/tmp/k3-$arm/src/main.rs" /tmp/k3-warm12/src/main.rs
+            diff -u "/tmp/k3-${arm}_i/src/infer.rs" "/tmp/k3-$arm/src/infer.rs" > "/tmp/k3-evidence/strip-$arm.diff" || test "$?" = 1
+          done
+          python3 - <<'PY' | tee /tmp/k3-evidence/source-relation.txt
+          from pathlib import Path
+          x,y=Path('/tmp/k3-shared/src'),Path('/tmp/k3-sham/src')
+          files=lambda p:{f.relative_to(p):f.read_bytes() for f in p.rglob('*') if f.is_file()}
+          a,b=files(x),files(y)
+          assert a.keys()==b.keys()
+          differing=[n for n in a if a[n]!=b[n]]
+          assert differing==[Path('infer.rs')],differing
+          n=Path('infer.rs')
+          old=b"let fty_f = if direct_pi { fty }"
+          new=b"let fty_f = if direct_pi || v41_k3_direct { fty }"
+          assert b[n].count(old)==1 and b[n].replace(old,new,1)==a[n]
+          for mode in ("shared","sham"):
+              p=Path("/tmp/k3-"+mode+"/src")
+              q=Path("/tmp/k3-"+mode+"_i/src")
+              fa,fb=files(p),files(q)
+              assert fa.keys()==fb.keys()
+              assert set(k for k in fa if fa[k]!=fb[k])=={Path("infer.rs"),Path("main.rs")}
+          print("All four prior source manifests match; stripped pair differs in precisely one K3 guard; instrumented pair changes only infer.rs and main.rs.")
+          PY
+
+      - name: Build all pinned variants
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd arena
+          for arm in cold warm12 shared sham shared_i sham_i; do
+            /usr/bin/time -o "/tmp/k3-evidence/build-$arm.time" -f '%e %U %S %M %x' nix develop -c bash -euxo pipefail -c "CARGO_TARGET_DIR=/tmp/k3-$arm-target RUSTFLAGS='-C target-cpu=x86-64' cargo build --manifest-path /tmp/k3-$arm/Cargo.toml --release --locked"
+            binary="/tmp/k3-$arm-target/release/sokonanoda"
+            sha256sum "$binary" >> /tmp/k3-evidence/binaries.sha256
+            if [[ "$arm" = *_i ]]; then
+              grep -aFq 'MSI_V41_K3' "$binary"
+            elif grep -aFq 'MSI_V41_K3' "$binary"; then
+              echo "K3 diagnostics retained unexpectedly in $arm" >&2
+              exit 1
+            fi
+          done
+
+      - name: Execute all 72 balanced native observations
+        shell: bash
+        run: |
+          set -euxo pipefail
+          (cd arena && sha256sum -c /tmp/k3-evidence/corpora.sha256) | tee /tmp/k3-evidence/pre-run-byte-match.txt
+          cpu=$(cat /tmp/k3-evidence/cpu.txt)
+          : > /tmp/k3-evidence/executed.tsv
+          while IFS=$'\t' read -r corpus round arm; do
+            input="$GITHUB_WORKSPACE/arena/_build/tests/$corpus.ndjson"
+            prefix="/tmp/k3-evidence/run-$corpus-$round-$arm"
+            printf '%s\t%s\t%s\n' "$corpus" "$round" "$arm" >> /tmp/k3-evidence/executed.tsv
+            status=0
+            /usr/bin/time -o "$prefix.time" -f '%e %U %S %M %x' taskset -c "$cpu" "/tmp/k3-$arm-target/release/sokonanoda" /tmp/checker.json < "$input" > "$prefix.stdout" 2> "$prefix.stderr" || status=$?
+            printf '%s\n' "$status" > "$prefix.exit"
+            cat "$prefix.stdout"
+            cat "$prefix.stderr"
+            cat "$prefix.time"
+          done < /tmp/k3-evidence/schedule.tsv
+          (cd arena && sha256sum -c /tmp/k3-evidence/corpora.sha256) | tee /tmp/k3-evidence/post-run-byte-match.txt
+
+      - name: Adjudicate counter-free and factorial economics
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 experiments/adjudicate_k3_counterfree_20261220.py --evidence /tmp/k3-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-counterfree-k3-economics
+          path: /tmp/k3-evidence/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.exports.outcome == 'success'
+        with:
+          name: native-counterfree-frozen-std
+          path: arena/_build/tests/std.ndjson
+          compression-level: 3
+          retention-days: 14
+          if-no-files-found: error
