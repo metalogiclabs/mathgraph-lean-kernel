@@ -34,7 +34,9 @@ jobs:
           Require zero process exit and identical nonempty declaration-count messages for all arms.
           Harness erratum: accept only the exact observed benign pretty-printing warning or no errors; typechecking success and byte-identical stdout remain mandatory.
           Prior run 50557757736 failed only at overstrict summary regex; preserve artifact 17337554903.
-          Pin both exports to the independently rehashed first-run artifact.
+          Second run 50561347023 stopped at Cedar cross-run hash mismatch; preserve artifact 17339188412.
+          Std must match the historical digest. Cedar source is pinned but regeneration has varied; freeze the first export produced by this job before any timing. No selecting or replacing it based on outcomes.
+          Every arm must consume the same read-only files; verify their hashes before and after comparisons. Archive the exact Cedar bytes for reproducible replay. Cross-run differences are recorded rather than confused with within-run input changes.
           Primary metric: per-corpus median process user+system CPU seconds. Also wall, RSS, build cost.
           Positive runtime gate: warm123 median CPU strictly lower than cold, warm12 and sham for BOTH corpora.
           Otherwise reject that strict cost claim on these workloads, not semantic correctness.
@@ -57,6 +59,7 @@ jobs:
           lscpu >> /tmp/economics/host.txt
 
       - name: Prepare pinned authentic exports
+        id: exports
         shell: bash
         run: |
           set -euxo pipefail
@@ -73,12 +76,16 @@ jobs:
             wc -lc "_build/tests/$corpus.ndjson"
           done | tee /tmp/economics/corpus-info.txt
           sha256sum _build/tests/{std,cedar}.ndjson > /tmp/economics/corpora.sha256
-          printf '%s\n' '0f7993829d6fcc8b07d177a3879024fbbc8908f7c6fd9cb2fa93370e4397e204  _build/tests/std.ndjson' '994e9336429492b6114fd0b02583adfc7b41ed04ca95cb95e8d760e76b3a0904  _build/tests/cedar.ndjson' | sha256sum -c - | tee /tmp/economics/first-run-byte-match.txt
+          printf '%s\n' '0f7993829d6fcc8b07d177a3879024fbbc8908f7c6fd9cb2fa93370e4397e204  _build/tests/std.ndjson' | sha256sum -c -
+          chmod a-w _build/tests/{std,cedar}.ndjson
+          sha256sum -c /tmp/economics/corpora.sha256
           python3 - <<'PY' | tee /tmp/economics/historical-byte-match.json
           import json
           expected = {"std":"0f7993829d6fcc8b07d177a3879024fbbc8908f7c6fd9cb2fa93370e4397e204","cedar":"1e4d1f5d76006ab712cd62ff640de4e157e1e549f1a7b6b87557621df23ab25c"}
           actual = {p.split('/')[-1].removesuffix('.ndjson'):h for h,p in (l.split() for l in open('/tmp/economics/corpora.sha256'))}
-          print(json.dumps({k:{"historical":expected[k],"actual":actual[k],"match":expected[k]==actual[k]} for k in expected},indent=2))
+          first={"std":expected["std"],"cedar":"994e9336429492b6114fd0b02583adfc7b41ed04ca95cb95e8d760e76b3a0904"}
+          second={"std":expected["std"],"cedar":"4e097589bd758a5b7c050ce6c0bc5c91f75dc542f75aef34a42ca8f47957262d"}
+          print(json.dumps({k:{"historical":expected[k],"actual":actual[k],"match":expected[k]==actual[k],"first_run":first[k],"first_match":first[k]==actual[k],"second_run":second[k],"second_match":second[k]==actual[k]} for k in expected},indent=2))
           PY
           nix develop -c rustc --version | tee /tmp/economics/rust-version.txt
 
@@ -123,6 +130,7 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
+          (cd arena && sha256sum -c /tmp/economics/corpora.sha256) | tee /tmp/economics/pre-run-byte-match.txt
           for corpus in std cedar; do
             input="$GITHUB_WORKSPACE/arena/_build/tests/$corpus.ndjson"
             for round in 1 2 3; do
@@ -133,18 +141,46 @@ jobs:
               esac
               for arm in $arms; do
                 prefix="/tmp/economics/$corpus-$round-$arm"
-                /usr/bin/time -o "$prefix.time" -f '%e %U %S %M %x' "/tmp/econ-$arm-target/release/sokonanoda" /tmp/checker.json < "$input" > "$prefix.stdout" 2> "$prefix.stderr"
-                python3 -c 'import pathlib,re,sys; s=pathlib.Path(sys.argv[1]).read_text(); pattern=r"""Checked [1-9][0-9]* declarations with (?:no errors\n|no typechecker errors, 1 pretty printer errors: \[\n    "Unable to print axioms",\n\]\n)"""; sys.exit(0 if re.fullmatch(pattern,s) else "Unexpected checker summary: "+repr(s))' "$prefix.stdout"
+                status=0
+                /usr/bin/time -o "$prefix.time" -f '%e %U %S %M %x' "/tmp/econ-$arm-target/release/sokonanoda" /tmp/checker.json < "$input" > "$prefix.stdout" 2> "$prefix.stderr" || status=$?
+                printf '%s\n' "$status" > "$prefix.exit"
                 cat "$prefix.stdout"
                 cat "$prefix.time"
-                if [ "$round" = 1 ] && [ "$arm" = cold ]; then
-                  cp "$prefix.stdout" "/tmp/economics/$corpus.reference"
-                else
-                  cmp "$prefix.stdout" "/tmp/economics/$corpus.reference"
+                if [ "$status" != 0 ]; then
+                  echo "Nonzero exit: $corpus $round $arm ($status)" >&2
                 fi
               done
             done
           done
+          (cd arena && sha256sum -c /tmp/economics/corpora.sha256) | tee /tmp/economics/post-run-byte-match.txt
+
+      - name: Validate all 30 native observations
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 - <<'PY' | tee /tmp/economics/validation.json
+          import json, pathlib, re
+          p=pathlib.Path('/tmp/economics')
+          pattern=rb"""Checked [1-9][0-9]* declarations with (?:no errors\n|no typechecker errors, 1 pretty printer errors: \[\n    "Unable to print axioms",\n\]\n)"""
+          failures=[]
+          for corpus in ('std','cedar'):
+              baseline=(p/f'{corpus}-1-cold.stdout').read_bytes()
+              for r in (1,2,3):
+                  for arm in ('cold','warm1','warm12','warm123','sham123'):
+                      label=f'{corpus}-{r}-{arm}'
+                      try:
+                          output=(p/f'{label}.stdout').read_bytes()
+                          fields=(p/f'{label}.time').read_text().split()
+                          exit_code=int((p/f'{label}.exit').read_text())
+                          valid=exit_code==0 and len(fields)==5 and int(fields[4])==0 and re.fullmatch(pattern,output) is not None and output==baseline
+                          if not valid:
+                              failures.append({'observation':label,'exit':exit_code,'time_fields':fields,'stdout':repr(output),'stdout_parity':output==baseline})
+                      except (OSError,ValueError) as exc:
+                          failures.append({'observation':label,'error':str(exc)})
+          print(json.dumps({'observations_required':30,'failures':failures,'passed':not failures},indent=2))
+          if failures:
+              raise SystemExit(1)
+          PY
 
       - name: Adjudicate strict native economics
         shell: bash
@@ -180,4 +216,12 @@ jobs:
         with:
           name: native-compounding-economics
           path: /tmp/economics/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.exports.outcome == 'success'
+        with:
+          name: native-compounding-frozen-cedar
+          path: arena/_build/tests/cedar.ndjson
+          compression-level: 3
+          retention-days: 14
           if-no-files-found: error
