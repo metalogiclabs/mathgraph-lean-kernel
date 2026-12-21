@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Open-MBEE/OpenSysML
-          ref: refs/pull/3253/head
+          ref: 601fd3dc11c5381a96ecc164525e33d256d7c947
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -27,4 +27,5 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y z3
           grep -r 'func TestExplainReplaysRoundedWitness' internal/frontend/repl
-          OPENSYSML_REQUIRE_SMT=1 go test -count=1 -v ./internal/frontend/repl -run '^TestExplainReplaysRoundedWitness$'
+          printf '%s' 'cGFja2FnZSByZXBsCgppbXBvcnQgInRlc3RpbmciCgpmdW5jIFRlc3RTZWxlY3Rvck5hdGl2ZSh0ICp0ZXN0aW5nLlQpIHsKCXMgOj0gY2hlY2tTZXNzaW9uKHQsIGBwYWNrYWdlIEJ1ZGdldCB7CiBwcml2YXRlIGltcG9ydCBTY2FsYXJWYWx1ZXM6OlJlYWw7CiBhdHRyaWJ1dGUgeCA6IFJlYWxbMV0gPSAwLjE7CiBhdHRyaWJ1dGUgeSA6IFJlYWxbMV0gPSAwLjI7CiBhdHRyaWJ1dGUgY2FwIDogUmVhbFsxXSA9IDAuMzsKIGNvbnN0cmFpbnQgdGlnaHQgeyB4ICsgeSA8PSBjYXAgfQogY29uc3RyYWludCBzZWxlY3RlZCB7IHggKyB5IDw9IDAuNCB9CiBjb25zdHJhaW50IGxvb3NlIHsgeCArIHkgPD0gMC41IH0KIH1gKQoJZm9yIF8sIG5hbWUgOj0gcmFuZ2UgW11zdHJpbmd7InRpZ2h0IiwgInNlbGVjdGVkIiwgImxvb3NlIn0gewoJCWdvdCA6PSBydW4odCwgcywgIiVjb25zdHJhaW50IEJ1ZGdldDo6IituYW1lKQoJCXQuTG9nKGdvdCkKCQl3YW50IDo9ICJwYXNzZWQiCgkJaWYgbmFtZSA9PSAidGlnaHQiIHsKCQkJd2FudCA9ICJmYWlsZWQiCgkJfQoJCXdhbnRzKHQsIGdvdCwgd2FudCkKCX0KfQo=' | base64 -d > internal/frontend/repl/selector_test.go
+          OPENSYSML_REQUIRE_SMT=1 go test -count=1 -v ./internal/frontend/repl -run '^(TestExplainReplaysRoundedWitness|TestSelectorNative)$'
