@@ -1,0 +1,30 @@
+name: Selector qualification
+on:
+  push:
+    branches: [qualification/selector-20261222]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.24.0
+          ~/.elan/bin/lean -DwarningAsError=true qualification/Selector.lean
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Open-MBEE/OpenSysML
+          ref: refs/pull/3253/head
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: |
+          git rev-parse HEAD
+          sudo apt-get update -qq
+          sudo apt-get install -y z3
+          grep -r 'func TestExplainReplaysRoundedWitness' internal/frontend/repl
+          OPENSYSML_REQUIRE_SMT=1 go test -count=1 -v ./internal/frontend/repl -run '^TestExplainReplaysRoundedWitness$'
