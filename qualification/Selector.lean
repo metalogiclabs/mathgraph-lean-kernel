@@ -21,7 +21,13 @@ theorem optimal (a : Query) (xs : List Query) :
     let c := if Better a b then a else b
     have hc : Better c a ∧ Better c b ∧ (c = a ∨ c = b) := by
       unfold c
-      split <;> rename_i hcmp <;> simp only [Better] at hcmp ⊢ <;> omega
+      split
+      · rename_i h
+        exact ⟨by simp [Better], h, Or.inl rfl⟩
+      · rename_i h
+        refine ⟨?_, by simp [Better], Or.inr rfl⟩
+        unfold Better at h ⊢
+        omega
     obtain ⟨hm, h⟩ := ih c
     change pick c bs ∈ a :: b :: bs ∧ ∀ x ∈ a :: b :: bs, Better (pick c bs) x
     simp only [List.mem_cons] at hm ⊢
